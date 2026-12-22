@@ -47,7 +47,7 @@ namespace SheetBridge {
    Write(Excel,"LoadBehavior",3);Write(Chrome,"",manifest);Write(Edge,"",manifest);Write(Yandex,"",manifest);Write(Chromium,"",manifest);
    try{
     dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-    dynamic link=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SheetBridge 3.lnk"));
+    dynamic link=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SheetBridge.lnk"));
     link.TargetPath=Path.Combine(dest,"SheetBridgeApp.exe");link.WorkingDirectory=dest;link.Description="Перенос листов Excel в Google Таблицы";link.Save();
    }catch{}
   }
@@ -55,7 +55,7 @@ namespace SheetBridge {
    foreach(string path in new[]{Excel,Chrome,Edge,Yandex,Chromium,App,Root})Registry.CurrentUser.DeleteSubKeyTree(path,false);
    Auth.Forget();
    try{
-    string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SheetBridge 3.lnk");
+    string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SheetBridge.lnk");
     dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
     if(File.Exists(file)&&String.Equals((string)shell.CreateShortcut(file).TargetPath,Path.Combine(dest,"SheetBridgeApp.exe"),StringComparison.OrdinalIgnoreCase))File.Delete(file);
    }catch{}
@@ -66,7 +66,7 @@ namespace SheetBridge {
     Application.EnableVisualStyles();
     bool installed;
     using(var key=Registry.CurrentUser.OpenSubKey(Excel)){installed=key!=null;}
-    string intro="SheetBridge 4.1   /   Excel → Google Таблицы\n\nНадстройка для Excel и подключение к Яндекс Браузеру, Chrome и Edge. Установка только для текущего пользователя. Открывать приложение для переноса не потребуется.\n\n"+dest+"\n\nЗакройте Excel и SheetBridge. Если браузер держит связь с прежней версией, выключите расширение SheetBridge до завершения обновления.";
+    string intro="SheetBridge 4.2   /   Excel → Google Таблицы\n\nНадстройка для Excel и подключение к Яндекс Браузеру, Chrome и Edge. Установка только для текущего пользователя. Открывать приложение для переноса не потребуется.\n\n"+dest+"\n\nЗакройте Excel и SheetBridge. Если браузер держит связь с прежней версией, выключите расширение SheetBridge до завершения обновления.";
     var answer=MessageBox.Show(intro+(installed?"\n\nДа — обновить. Нет — отключить и удалить регистрацию.":"\n\nУстановить приложение и надстройку?"),"SheetBridge",installed?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,MessageBoxIcon.Information);
     if(answer==DialogResult.Cancel)return;
     if(Process.GetProcessesByName("EXCEL").Length>0)throw new Exception("Сохраните книги, закройте Excel и запустите установку ещё раз.");
@@ -78,7 +78,7 @@ namespace SheetBridge {
     }
     if(Process.GetProcessesByName("SheetBridgeApp").Length>0||Process.GetProcessesByName("SheetBridgeHost").Length>0)throw new Exception("Закройте SheetBridge и временно выключите его расширение в браузере. Повторите установку.");
     Install();
-    MessageBox.Show("SheetBridge 4.1 установлен. В Яндекс Браузере откройте browser://extensions. Загрузите распакованное расширение из папки Browser в каталоге SheetBridge, или обновите его. Если расширение уже установлено, включите его и нажмите на значок перезагрузки. Затем откройте Excel.","SheetBridge");
+    MessageBox.Show("SheetBridge 4.2 установлен. Откройте chrome://extensions/ в Chrome или browser://extensions/ в Яндекс Браузере. Загрузите распакованное расширение из папки Browser в каталоге SheetBridge, или обновите его. Если расширение уже установлено, включите его и нажмите на значок перезагрузки. Затем откройте Excel.","SheetBridge");
     // The Excel add-in runs on Excel startup. There is no need to run a second UI.
     
     Process.Start("explorer.exe","\""+Path.Combine(dest,"Browser")+"\"");
@@ -86,5 +86,3 @@ namespace SheetBridge {
   }
  }
 }
-
-

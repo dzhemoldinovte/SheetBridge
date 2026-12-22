@@ -24,9 +24,9 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 
 $payload=@("SheetBridge.dll","SheetBridgeApp.exe","SheetBridgeHost.exe","Guide.html","Browser\manifest.json","Browser\worker.js","Example.xlsx")
 $resources=foreach($file in $payload){"/resource:$file,Payload.$([IO.Path]::GetFileName($file))"}
-& $compiler @flags /target:winexe /out:SheetBridge-4.1.exe @resources src\Common.cs src\Google.cs src\Setup.cs src\SheetWindows.cs
+& $compiler @flags /target:winexe /out:SheetBridge-4.2.exe @resources src\Common.cs src\Google.cs src\Setup.cs src\SheetWindows.cs
 if ($LASTEXITCODE) {throw 'Setup'}
-$bundle=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path .\SheetBridge-4.1.exe)))
+$bundle=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path .\SheetBridge-4.2.exe)))
 foreach($file in $payload){
  $stream=$bundle.GetManifestResourceStream("Payload."+[IO.Path]::GetFileName($file))
  try{if (!$stream -or (Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $file).Hash){throw "Embedded file mismatch: $file"}}
@@ -34,6 +34,3 @@ foreach($file in $payload){
 }
 Write-Output 'OK installed payload byte comparison'
 } finally {Pop-Location}
-
-
-

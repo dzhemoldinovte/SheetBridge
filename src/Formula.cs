@@ -9,6 +9,7 @@ namespace SheetBridge {
  internal sealed class Formulas {
   internal int live, fixedCount, sourceErrors, linked;
   internal Dictionary<string,string> names;
+  internal readonly HashSet<string> references=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   internal bool r1;
   internal string page;
   internal Formulas(Dictionary<string,string> map,string sheet,bool relative){names=map;page=sheet;r1=relative;}
@@ -44,6 +45,7 @@ namespace SheetBridge {
    string cache=(string)cell.Element(ns+"v");
    if(cache==null)throw new Exception("Нет результата "+page+"!"+(string)cell.Attribute("r")+". Пересчитайте книгу в Excel.");
    bool cross=false;
+   List<string> used=null;
    var sb=new StringBuilder();int at=0;
    try{
     while(at<s.Length){
@@ -58,7 +60,11 @@ namespace SheetBridge {
       string name=m.Groups["sh"].Value;
       if(name.StartsWith("'"))name=name.Substring(1,name.Length-2).Replace("''","'");
       string actual;if(!names.TryGetValue(name,out actual))return null;
-      if(!String.Equals(page,name,StringComparison.OrdinalIgnoreCase))cross=true;
+      if(!String.Equals(page,name,StringComparison.OrdinalIgnoreCase)){
+       cross=true;
+       if(used==null)used=new List<string>();
+       used.Add(actual);
+      }
       sb.Append("'").Append(actual.Replace("'","''")).Append("'!");
      }
      if(m.Groups["a"].Success||m.Groups["c"].Success||m.Groups["e"].Success){
@@ -75,7 +81,7 @@ namespace SheetBridge {
    else if(type=="n"&&Regex.IsMatch(cache,@"^-?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$"))fallback=cache;
    else return null;
    if(fallback.Length>255||sb.Length+fallback.Length>8100)return null;
-   fixedCount--;live++;if(cross)linked++;
+   fixedCount--;live++;if(cross){linked++;references.UnionWith(used);}
    return (r1?"=":"")+"IFERROR("+sb+","+fallback+")";
   }
  }

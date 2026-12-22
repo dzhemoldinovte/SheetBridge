@@ -24,8 +24,48 @@ namespace SheetBridge {
     Write(z,"xl/worksheets/sheet2.xml","<worksheet xmlns='"+ns+"'><sheetData><row r='2'><c r='B2' s='3'><v>45292</v></c><c r='D2' t='inlineStr'><is><t>Тест &amp; проверка</t></is></c></row></sheetData></worksheet>");
    }
   }
+  static void Links(string file){
+   var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".xlsx");
+   var export=path+".xlsx";
+   try{
+    File.Copy(file,path);
+    using(var io=File.Open(path,FileMode.Open,FileAccess.ReadWrite))
+    using(var zip=new ZipArchive(io,ZipArchiveMode.Update)){
+     const string ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+     zip.GetEntry("xl/worksheets/sheet2.xml").Delete();
+     Write(zip,"xl/worksheets/sheet2.xml","<worksheet xmlns='"+ns+"'><sheetViews><sheetView workbookViewId='0' zoomScale='160'/></sheetViews><cols><col min='1' max='1' width='36' customWidth='1'/><col min='2' max='2' width='22' customWidth='1'/><col min='3' max='3' width='24' customWidth='1' hidden='1'/></cols><sheetData><row r='1' ht='24' customHeight='1'><c r='A1' t='inlineStr' s='1'><is><t>Проверка связей</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>Сделки первого проекта</t></is></c><c r='B2'><f>'Продажи'!$B$2</f><v>35</v></c></row><row r='3'><c r='A3' t='inlineStr'><is><t>Сумма по двум проектам</t></is></c><c r='B3'><f>SUM(Продажи!B2:B3)</f><v>100</v></c></row><row r='4'><c r='A4' t='inlineStr'><is><t>Доля первого проекта</t></is></c><c r='B4' s='2'><f>B2/B3</f><v>0.35</v></c></row><row r='5' outlineLevel='1'><c r='A5' t='inlineStr'><is><t>Проверка суммы</t></is></c><c r='B5'><f>Продажи!B2+Продажи!B3</f><v>100</v></c></row><row r='6' hidden='1'><c r='A6' t='inlineStr'><is><t>Скрытая строка</t></is></c><c r='B6'><f>Продажи!B3</f><v>65</v></c></row></sheetData><mergeCells count='1'><mergeCell ref='A1:B1'/></mergeCells></worksheet>");
+    }
+    var all=Workbook.Pages(path);var one=all.Skip(1).ToArray();
+    var map=Batch.BuildMap(one,all,new[]{"Продажи","Сводка"});
+    Assert(map["Сводка"]=="Сводка (2)"&&map["ПРОДАЖИ"]=="Продажи","reuse existing tab and rename incoming report");
+    var stats=Pack.Create(path,one,export,map).Single();
+    Assert(stats.live==5&&stats.linked==4&&stats.references.SetEquals(new[]{"Продажи"}),"live links to omitted source");
+    Assert(Workbook.Pages(export).Length==1,"omit source data");
+    using(var z=Workbook.Open(export)){
+     var doc=Workbook.Read(z,"xl/worksheets/sheet1.xml");
+     var n=doc.Root.Name.Namespace;
+     Assert(doc.Descendants(n+"f").Any(x=>x.Value.Contains("'Продажи'!$B$2"))&&doc.Descendants(n+"f").Any(x=>x.Value.Contains("'Продажи'!B2:B3")),"absolute and range references");
+     Assert(doc.Descendants(n+"mergeCell").Count()==1&&doc.Descendants(n+"col").Any(x=>(string)x.Attribute("hidden")=="1")&&doc.Descendants(n+"row").Any(x=>(string)x.Attribute("outlineLevel")=="1"),"merged header, hidden column and row group");
+    }
+    File.Delete(export);
+    var both=Batch.BuildMap(all,all,new[]{"Продажи","Сводка","Продажи (2)"});
+    Assert(both["Продажи"]=="Продажи (3)"&&Pack.Create(path,all,export,both)[1].references.Contains("Продажи (3)"),"selected source wins");
+    File.Delete(export);
+    var missing=Batch.BuildMap(one,all,new[]{"Продажи 2","Продажи (2)"});
+    var absent=Pack.Create(path,one,export,missing).Single();
+    Assert(absent.live==1&&absent.fixedCount==4&&absent.references.Count==0,"missing source becomes cached values");
+    var fake=new Page{name="Дом 'А'"};
+    var other=Batch.BuildMap(one,all.Concat(new[]{fake}).ToArray(),new[]{"ДОМ 'А'","Продажи","Архив"});
+    var rules=new Formulas(other,"Сводка",false);
+    Func<string,string> calc=s=>rules.ConvertCell(new XElement("c",new XElement("f",s),new XElement("v","12")),2,2);
+    Assert(calc("'Дом ''А'''!A1+Продажи!B2").Contains("'ДОМ ''А'''!A1"),"escaped apostrophes and case");
+    Assert(calc("'[1]Продажи'!B2")==null&&calc("Продажи!B2+Архив!A1")==null&&calc("INDIRECT(\"Продажи!A1\")")==null,"reject external, unknown and dynamic references");
+    Assert(calc("\"Продажи!B2\"").Contains("\"Продажи!B2\""),"reference-like string stays literal");
+    if(Environment.GetEnvironmentVariable("SHEETBRIDGE_DEMO")=="1")File.Copy(path,"Link-Test.xlsx",false);
+   }finally{File.Delete(export);File.Delete(path);}
+  }
   internal static void Run(){
-   string file="Example.xlsx";Create(file);
+   string file="Example.xlsx";Create(file);Links(file);
    var pages=Workbook.Pages(file);
    Assert(pages.Length==2&&pages[1].name=="Сводка","load workbook + relationships");
    var a=Workbook.Load(file,pages[0],true);var b=Workbook.Load(file,pages[1],false);
