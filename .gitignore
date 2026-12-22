@@ -1,0 +1,25 @@
+# Local Windows builds
+/*.exe
+/*.dll
+*.pdb
+bin/
+obj/
+.vs/
+*.user
+*.log
+
+# Workbooks and local application state
+*.xls*
+*.csv
+Backups/
+Exports/
+desktop.json
+host.json
+*.token
+*.bin
+*.key
+*.pem
+.env*
+client_secret*.json
+credentials*.json
+token*.json
