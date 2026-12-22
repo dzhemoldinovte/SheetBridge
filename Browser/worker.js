@@ -163,11 +163,118 @@ async function uploadPicker(name,parts){
   }
   return {ok:true};
 }
+// Reverse direction. The workbook name and one-shot ticket stay in the
+// extension. A page cannot enqueue imports or read native messages.
+const recipients=new Map(), incomingBooks=new Map();
+function availableBooks(){
+  const result=[];
+  for(const [id,b] of recipients){
+    if(Date.now()-b.time>14000){recipients.delete(id);continue}
+    if(!b.job)result.push({id,title:b.title});
+  }
+  return result;
+}
+function listForExcel(m,tabs){
+  availableBooks();
+  if(/^[a-f0-9]{32}$/.test(m.marker)&&m.name){
+    const previous=recipients.get(m.marker);
+    recipients.set(m.marker,{time:Date.now(),title:m.name});
+    const j=previous?.job;
+    if(j&&previous.title===m.name&&Date.now()-j.time<12000){
+      const t=tabs.find(t=>t.tab===j.tab&&t.book===j.book&&t.title===j.title);
+      if(t){t.incoming=j.names;t.destination=m.marker;return {tabs:[t,...tabs.filter(a=>a!==t)]}}
+    }
+  }
+  return {tabs};
+}
+function sourceTabs(book){
+  if(location.origin!=='https://docs.google.com'||location.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)\//)?.[1]!==book)return null;
+  const items=Array.from(document.querySelectorAll('.docs-sheet-tab')).map(el=>({
+    name:el.querySelector('.docs-sheet-tab-name')?.textContent,
+    selected:el.classList.contains('docs-sheet-active-tab')||el.classList.contains('docs-sheet-tab-selected')||el.getAttribute('aria-selected')==='true'
+  })).filter(a=>a.name);
+  return {names:items.map(a=>a.name),active:items.filter(a=>a.selected).map(a=>a.name)};
+}
+async function inspectSource(t){
+  return (await chrome.scripting.executeScript({target:{tabId:t.tab},func:sourceTabs,args:[t.book]}))[0]?.result;
+}
+async function panel(m){
+  connect();
+  if(m.op==='books')return {books:availableBooks()};
+  const [raw]=await chrome.tabs.query({active:true,currentWindow:true});
+  if(!raw)return {error:'Откройте Google Таблицу.'};
+  const t=asSheet(raw);
+  if(!t)return {error:'Откройте Google Таблицу в этом профиле.'};
+  const data=await inspectSource(t);
+  if(!data?.names?.length)return {error:'Дождитесь загрузки листов.'};
+  if(m.op==='preview')return {...data,tab:t.tab,book:t.book,title:t.title,books:availableBooks()};
+  if(m.op!=='copy'||t.tab!==m.tab||t.book!==m.book||t.title!==m.title||!Array.isArray(m.names)||!m.names.length||!m.names.every(n=>data.names.includes(n)))return {error:'Документ изменился. Откройте меню заново.'};
+  const b=recipients.get(m.id);
+  if(!b||b.job||Date.now()-b.time>14000)return {error:'Проверьте активную книгу Excel.'};
+  b.job={...t,names:m.names,time:Date.now()};
+  return {ok:true};
+}
+chrome.runtime.onMessage?.addListener((m,who,answer)=>{
+  if(who.id!==chrome.runtime.id||who.url!==chrome.runtime.getURL('panel.html'))return;
+  panel(m).then(answer,()=>answer({error:'Откройте Google Таблицу и обновите страницу.'}));
+  return true;
+});
+// Use the browser download manager so Google can redirect XLSX exports to
+// its file server. Only a download started here, with the exact generated
+// filename and ID, can be handed to the native host or removed.
+async function finishExport(key){
+  const job=incomingBooks.get(key);
+  if(!job)return {ok:true};
+  const [file]=await chrome.downloads.search({id:job.id});
+  if(file?.state==='in_progress')await chrome.downloads.cancel(job.id);
+  if(file?.state==='complete'&&file.filename.split(/[\\/]/).pop()===job.name&&file.exists){
+    await chrome.downloads.removeFile(job.id);
+  }
+  incomingBooks.delete(key);
+  return {ok:true};
+}
+async function exportRequest(m){
+  if(!/^[a-f0-9]{32}$/.test(m.marker))return {error:'changed'};
+  if(m.op==='exportEnd')return finishExport(m.marker);
+  const raw=await chrome.tabs.get(m.tab),t=asSheet(raw);
+  if(!t||t.book!==m.book||t.title!==m.expectedTitle||incomingBooks.has(m.marker))return {error:'changed'};
+  const data=await inspectSource(t);
+  const names=m.name?JSON.parse(m.name):data?.active;
+  if(!data||!Array.isArray(names)||!names.length||new Set(names).size!==names.length||!names.every(n=>data.names.includes(n)))return {error:'selection'};
+  const url=new URL(raw.url);
+  url.pathname=url.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/[\w-]+/)[0]+'/export';
+  const user=url.searchParams.get('authuser');
+  url.search='?format=xlsx';url.hash='';
+  if(user&&/^\d+$/.test(user))url.searchParams.set('authuser',user);
+  const name='SheetBridge-'+m.marker+'.xlsx';
+  let ok=false;
+  try{
+    const id=await chrome.downloads.download({url:url.href,filename:name,conflictAction:'uniquify',saveAs:false});
+    incomingBooks.set(m.marker,{id,name});
+    const end=Date.now()+38000;
+    while(Date.now()<end){
+      await new Promise(resolve=>setTimeout(resolve,300));
+      const [file]=await chrome.downloads.search({id});
+      if(!file||file.state==='interrupted')return {error:'access'};
+      if(file.totalBytes>64*1024*1024||file.bytesReceived>64*1024*1024)return {error:'size'};
+      if(file.state!=='complete')continue;
+      if(file.filename.split(/[\\/]/).pop()!==name||!file.exists||file.mime?.includes('html'))return {error:'access'};
+      const current=asSheet(await chrome.tabs.get(m.tab));
+      if(!current||current.book!==t.book||current.title!==t.title)return {error:'changed'};
+      ok=true;
+      setTimeout(()=>finishExport(m.marker).catch(()=>{}),180000);
+      return {ok:true,created:file.filename,names};
+    }
+    return {error:'timeout'};
+  }catch{return {error:'download'}}
+  finally{if(!ok)await finishExport(m.marker).catch(()=>{})}
+}
 async function request(m) {
+  if(['exportBook','exportEnd'].includes(m.op))return exportRequest(m);
   if(['plan','chunk','upload','apply','verify'].includes(m.op))return layoutRequest(m);
   if (m.op === 'list') {
     const tabs = await chrome.tabs.query({});
-    return {tabs:tabs.map(asSheet).filter(Boolean).sort((a,b)=>b.time-a.time)};
+    return listForExcel(m,tabs.map(asSheet).filter(Boolean).sort((a,b)=>b.time-a.time));
   }
   if(['paste','reserve','fill'].includes(m.op)) {
     const current=await chrome.tabs.get(m.tab), s=asSheet(current);
@@ -433,3 +540,5 @@ chrome.runtime.onInstalled.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);
 chrome.action.onClicked.addListener(connect);
 chrome.tabs.onUpdated.addListener((id,changes,t)=>{ if(!port && pattern.test(t.url || '')) connect(); });
+
+

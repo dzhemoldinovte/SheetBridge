@@ -38,7 +38,7 @@ namespace SheetBridge {
     var all=Workbook.Pages(path);var one=all.Skip(1).ToArray();
     var map=Batch.BuildMap(one,all,new[]{"Продажи","Сводка"});
     Assert(map["Сводка"]=="Сводка (2)"&&map["ПРОДАЖИ"]=="Продажи","reuse existing tab and rename incoming report");
-    var stats=Pack.Create(path,one,export,map).Single();
+    ReceiveBatch.Test(path);var stats=Pack.Create(path,one,export,map).Single();
     Assert(stats.live==5&&stats.linked==4&&stats.references.SetEquals(new[]{"Продажи"}),"live links to omitted source");
     Assert(Workbook.Pages(export).Length==1,"omit source data");
     using(var z=Workbook.Open(export)){

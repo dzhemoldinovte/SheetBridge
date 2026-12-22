@@ -45,7 +45,7 @@ async function scenario(mode) {
 async function pickerTest(mode){
  let now=0, uploads=0;
  const tab={url:'https://docs.google.com/spreadsheets/d/demo/edit',title:'Demo',id:10,windowId:5};
- const chrome={tabs:{get:async()=>tab,update:async()=>{}},windows:{update:async()=>{}},
+ const chrome={runtime:{},tabs:{get:async()=>tab,update:async()=>{}},windows:{update:async()=>{}},
   scripting:{executeScript:async({target,args,func})=>{
    if(func.name==='sheetDialog')return [{result:{ok:args[1]!=='safe'||mode!=='changed',names:['Data']}}];
    if(target.allFrames)return [{frameId:2,result:now<14000||mode==='timeout'?{stage:'picker-loading'}:{ready:true}}];

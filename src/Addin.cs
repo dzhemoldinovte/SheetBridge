@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Reflection;
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("4.3.0.0")]
+[assembly: AssemblyVersion("4.4.0.0")]
 namespace SheetBridge {
  [ComVisible(true),Guid("B65AD801-ABAF-11D0-BB8B-00A0C90F2744"),InterfaceType(ComInterfaceType.InterfaceIsDual)]
  public interface IDTExtensibility2 {
@@ -31,7 +31,7 @@ namespace SheetBridge {
  public class Connect:IDTExtensibility2,IRibbonExtensibility,ICommands {
   ExcelMenu menu;
   public string GetCustomUI(string id){
-   return @"<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui'><ribbon><tabs><tab idMso='TabHome'><group id='SheetBridgeGroup' label='Google Таблицы'><dynamicMenu id='SBExcelMenu' size='large' label='Перенести листы' imageMso='FileSendAsAttachment' getContent='Targets' invalidateContentOnDrop='true' screentip='Переместить или скопировать в Google Таблицы'/></group></tab></tabs></ribbon></customUI>";
+   return @"<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui'><ribbon><tabs><tab idMso='TabHome'><group id='SheetBridgeGroup' label='Google Таблицы'><dynamicMenu id='SBExcelMenu' size='large' label='Перенести листы' imageMso='FileSendAsAttachment' getContent='Targets' invalidateContentOnDrop='true' screentip='Копировать листы между Excel и Google Таблицами'/></group></tab></tabs></ribbon></customUI>";
   }
   public void OnConnection(object app,int mode,object addin,ref Array custom){
    if(menu!=null)menu.Dispose();menu=new ExcelMenu(app,true);menu.Start();

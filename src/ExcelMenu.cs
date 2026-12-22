@@ -39,7 +39,8 @@ namespace SheetBridge {
  internal sealed class TargetAction {
   internal Tab Tab;
   internal bool Move;
-  internal string Key {get{return (Move?"move":"copy")+"_"+Tab.pid+"_"+Tab.tab+"_"+Tab.book;}}
+  internal bool Import;
+  internal string Key {get{return (Import?"import":Move?"move":"copy")+"_"+Tab.pid+"_"+Tab.tab+"_"+Tab.book;}}
   internal string Caption {
    get{
     string s=Regex.Replace(Tab.title??"","[\\p{Cc}\\p{Cf}]"," ").Trim();
@@ -111,7 +112,10 @@ namespace SheetBridge {
   bool disposed,busy;
   Action pending;
   internal bool Busy { get{return busy;} }
-  internal bool Mounted {get{return top.Count==2;}}
+  internal bool Mounted {get{return top.Count==3;}}
+  const string FromGoogle="Копировать из Google Таблиц";
+  string receiver="";
+  object receivingBook;
   internal string LastError="";
   internal ExcelMenu(object app,bool installed){
    excel=app;native=installed;
@@ -139,13 +143,28 @@ namespace SheetBridge {
     int hwnd=(int)((dynamic)excel).Hwnd;
     if(hwnd!=handle){ClearControls();signature=null;handle=hwnd;}
     if(scan!=null&&scan.IsCompleted){
-     if(scan.Status==TaskStatus.RanToCompletion)current=TargetAction.Unique(scan.Result);
+     Tab incoming=null;
+     if(scan.Status==TaskStatus.RanToCompletion){
+      current=TargetAction.Unique(scan.Result);
+      incoming=scan.Result.FirstOrDefault(t=>t.incoming!=null&&t.incoming.Length>0);
+     }
      else{var error=scan.Exception;current=new Tab[0];}
      scan=null;due=DateTime.UtcNow.AddSeconds(4);
      string sig=Wire.Status+"|"+String.Join("|",current.Select(t=>new TargetAction{Tab=t}.Key+":"+t.title+":"+t.active));
      if(sig!=signature||!Mounted){Rebuild(current);signature=sig;}
+     if(incoming!=null){
+      if(Object.ReferenceEquals(receivingBook,(object)((dynamic)excel).ActiveWorkbook)&&receiver==incoming.destination)
+       Receive(incoming,incoming.incoming);
+      else ShowStatus("Активная книга изменилась. Выберите получателя заново.",20);
+      return;
+     }
     }
-    if(scan==null&&DateTime.UtcNow>=due){scan=Task.Run(()=>Wire.Tabs());}
+    if(scan==null&&DateTime.UtcNow>=due){
+     object book=((dynamic)excel).ActiveWorkbook;
+     if(!Object.ReferenceEquals(book,receivingBook)){receivingBook=book;receiver=Guid.NewGuid().ToString("N");}
+     string key=receiver, title=book==null?"":(string)((dynamic)book).Name;
+     scan=Task.Run(()=>Wire.Tabs(key,title));
+    }
     if(!Mounted&&String.IsNullOrEmpty(LastError))Rebuild(current);
    }catch(Exception e){LastError=e.Message;signature=null;due=DateTime.UtcNow.AddSeconds(3);}
   }
@@ -173,13 +192,16 @@ namespace SheetBridge {
      ClearControls();
      for(int i=ply.Controls.Count;i>=1;--i){
       dynamic old=ply.Controls[i];string tag=Convert.ToString(old.Tag);
-      if(new[]{"native.copy","native.move","app.copy","app.move"}.Any(k=>tag==Prefix+k))old.Delete(true);
+      if(new[]{"native.copy","native.move","app.copy","app.move","native.import","app.import"}.Any(k=>tag==Prefix+k))old.Delete(true);
      }
      foreach(bool move in new[]{false,true}){
       dynamic root=ply.Controls.Add(10,Type.Missing,Type.Missing,move?2:1,true);
       top.Add((object)root);root.Tag=Prefix+(native?"native.":"app.")+(move?"move":"copy");
       root.Caption=TargetAction.Label(move);root.BeginGroup=false;
      }
+     dynamic pull=ply.Controls.Add(10,Type.Missing,Type.Missing,3,true);
+     top.Add((object)pull);pull.Tag=Prefix+(native?"native.":"app.")+"import";
+     pull.Caption=FromGoogle;pull.BeginGroup=false;
     }
     ClearHooks();
     foreach(bool move in new[]{false,true}){
@@ -195,6 +217,14 @@ namespace SheetBridge {
      if(lastExport!=null)AddButton((object)popup,"Показать XLSX для ручного импорта",ShowExport,false,kind+".export");
      AddButton((object)popup,"Другие способы переноса…",OpenOptions,false,kind+".options");
     }
+    dynamic input=top[2];
+    for(int i=input.Controls.Count;i>=1;--i)input.Controls[i].Delete(true);
+    if(!items.Any(t=>!t.Manual))AddButton((object)input,"Откройте таблицу с расширением SheetBridge",null,false,"import.empty");
+    foreach(var tab in items.Where(t=>!t.Manual)){
+     var a=new TargetAction{Tab=tab,Import=true};
+     AddButton((object)input,a.Caption,()=>Receive(a.Tab,null),false,a.Key);
+    }
+    AddButton((object)input,"Обновить список",RequestRefresh,true,"import.refresh");
     LastError="";
    }catch{ClearControls();throw;}
   }
@@ -211,6 +241,14 @@ namespace SheetBridge {
      sub.Add(new XElement(ns+"button",new XAttribute("id",key),new XAttribute("label",a.Caption),new XAttribute("onAction","SendTarget")));
     }menu.Add(sub);
    }
+   var input=new XElement(ns+"menu",new XAttribute("id","SBImportGroup"),new XAttribute("label",FromGoogle));
+   foreach(var tab in current.Where(t=>!t.Manual)){
+    string key="SBImport"+(++i);
+    var a=new TargetAction{Tab=tab,Import=true};ribbon[key]=a;
+    input.Add(new XElement(ns+"button",new XAttribute("id",key),new XAttribute("label",a.Caption),new XAttribute("onAction","SendTarget")));
+   }
+   if(!input.HasElements)input.Add(new XElement(ns+"button",new XAttribute("id","SBImportEmpty"),new XAttribute("label","Откройте таблицу с расширением SheetBridge"),new XAttribute("enabled","false")));
+   menu.Add(input);
    menu.Add(new XElement(ns+"button",new XAttribute("id","SBReload"),new XAttribute("label","Обновить список"),new XAttribute("onAction","SendTarget")));
    if(lastExport!=null)menu.Add(new XElement(ns+"button",new XAttribute("id","SBExport"),new XAttribute("label","Показать XLSX для ручного импорта"),new XAttribute("onAction","SendTarget")));
    menu.Add(new XElement(ns+"button",new XAttribute("id","SBMore"),new XAttribute("label","Другие способы переноса…"),new XAttribute("onAction","SendSheet")));
@@ -222,9 +260,9 @@ namespace SheetBridge {
    TargetAction a;if(!ribbon.TryGetValue(key,out a))return;
    if(!current.Any(t=>TargetAction.Matches(a.Tab,t))&&!a.Tab.Manual){
     var same=current.SingleOrDefault(t=>!t.Manual&&t.tab==a.Tab.tab&&t.book==a.Tab.book&&t.title==a.Tab.title);
-    if(same!=null)a=new TargetAction{Tab=same,Move=a.Move};
+    if(same!=null)a=new TargetAction{Tab=same,Move=a.Move,Import=a.Import};
    }
-   Run(a);
+   if(a.Import)Receive(a.Tab,null);else Run(a);
   }
   static object Selected(object host){
    dynamic x=host;

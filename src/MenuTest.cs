@@ -51,17 +51,18 @@ namespace SheetBridge {
     menu.ShowStatus("Работаю…");x.StatusBar="Changed";menu.ClearStatus();
     Assert((string)x.StatusBar=="Changed","do not clear unrelated status");
     menu.Rebuild(list);
-    Assert(ply.Count==3&&ply[1].kind==10&&ply[2].kind==10&&ExcelMenu.Present(x),"native popup menus mounted");
+    Assert(ply.Count==4&&ply[1].kind==10&&ply[2].kind==10&&ExcelMenu.Present(x),"native popup menus mounted");
     Assert(ply[1].Caption.StartsWith("Копировать")&&ply[2].Caption.StartsWith("Переместить"),"copy and move are separate");
     Assert(ply[1].Controls[1].Caption.Contains("&&")&&ply[1].Controls[1].Caption.Contains("1234567")&&ply[1].Controls[2].Caption.Contains("7654321"),"caption escaping and ID suffixes");
     Assert(ply[1].Controls[1].Tag.Contains("copy_9_6_")&&ply[2].Controls[1].Tag.Contains("move_9_6_"),"actions bound to the target tab");
+    Assert(ply[3].Caption=="Копировать из Google Таблиц"&&ply[3].Controls[1].Tag.Contains("import_9_6_"),"import from the selected open Google tab");
     var xml=XElement.Parse(menu.RibbonXml());
-    Assert(xml.Descendants().Count(e=>(string)e.Attribute("onAction")=="SendTarget")==5,"ribbon targets and refresh action");
+    Assert(xml.Descendants().Count(e=>(string)e.Attribute("onAction")=="SendTarget")==7,"ribbon targets and refresh action");
     var root=ply[1];
-    using(var second=new ExcelMenu(x,false)){second.Rebuild(list);Assert(ply.Count==3&&!second.Mounted,"desktop does not duplicate installed commands");}
+    using(var second=new ExcelMenu(x,false)){second.Rebuild(list);Assert(ply.Count==4&&!second.Mounted,"desktop does not duplicate installed commands");}
     menu.Rebuild(new[]{other});
     Assert(Object.ReferenceEquals(root,ply[1]),"stable root on refresh");
-    Assert(ply.Count==3&&ply[1].Controls.Count==3&&ply[1].Controls[1].Caption.Contains("7654321"),"closed tab removed, no duplicate controls");
+    Assert(ply.Count==4&&ply[1].Controls.Count==3&&ply[1].Controls[1].Caption.Contains("7654321"),"closed tab removed, no duplicate controls");
     menu.Rebuild(new Tab[0]);
     menu.ShowStatus("Загрузка…");
     Assert(ply[1].Controls[1].Enabled==false&&ply[1].Controls[2].Fire!=null,"empty list and reload");

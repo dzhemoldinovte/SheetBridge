@@ -54,7 +54,7 @@ namespace SheetBridge {
    }
    return e;
   }
-  internal static Formulas[] Create(string source,Page[] pages,string output,Dictionary<string,string> mapping=null){
+  internal static Formulas[] Create(string source,Page[] pages,string output,Dictionary<string,string> mapping=null,ReceiveBatch import=null){
    var map=mapping??Map(pages);
    var stats=pages.Select(p=>new Formulas(map,p.name,false)).ToArray();
    using(var src=Workbook.Open(source))using(var stream=new FileStream(output,FileMode.CreateNew,FileAccess.Write))using(var dst=new ZipArchive(stream,ZipArchiveMode.Create)){
@@ -80,12 +80,13 @@ namespace SheetBridge {
      tabs.Add(new XElement(n+"sheet",new XAttribute("name",map[sheet.name]),new XAttribute("sheetId",id),new XAttribute(r+"id","rId"+id)));
      using(var rd=Reader(src.GetEntry(sheet.part)))using(var w=Writer(dst,"xl/"+path)){
       w.WriteStartElement("worksheet",NS);
-      if(!rd.ReadToFollowing("worksheet")||rd.NamespaceURI!=NS)throw new Exception("Сохраните как стандартную книгу XLSX.");
+      if(!rd.ReadToFollowing("worksheet",NS)||rd.NamespaceURI!=NS)throw new Exception("Сохраните как стандартную книгу XLSX.");
       bool data=false;int edge=0;
       while(rd.Read()){
        if(rd.NodeType!=XmlNodeType.Element||rd.Depth!=1||rd.NamespaceURI!=NS)continue;
        if(keep.Contains(rd.LocalName)){
         using(var sub=rd.ReadSubtree()){var element=Layout(XElement.Load(sub));if(element!=null){
+         if(import!=null&&element.Name.LocalName=="cols")import.TrackColumns(i,element);
          // Sheets sizes its grid from real cells, ignoring trailing hidden column declarations.
          if(element.Name.LocalName=="cols")foreach(var col in element.Elements(n+"col")){
           int end=(int)col.Attribute("max");
@@ -109,6 +110,7 @@ namespace SheetBridge {
           var v=cell.Element(n+"v");
           if(v==null||v.Value==""&&type!="str")throw new Exception("Пересчитайте "+sheet.name+"!"+a+" в Excel перед переносом.");
           string expr=formulas.ConvertCell(cell,y,Workbook.Col(a));
+          if(expr!=null&&import!=null&&import.Postpone(i,a,expr))expr=null;
           if(expr!=null){f.RemoveAttributes();f.Value=expr;}else{f.Remove();if(type=="str")type="inlineFromCache";}
          }else if(type=="e")formulas.sourceErrors++;
          if(type=="s"||type=="inlineFromCache"||type=="e"){
@@ -120,7 +122,7 @@ namespace SheetBridge {
          }
          cell.SetAttributeValue("cm",null);cell.SetAttributeValue("vm",null);cell.Elements(n+"extLst").Remove();
         }
-        if(edge>0){
+        if(edge>0&&import==null){
          var last=row.Elements(n+"c").LastOrDefault();
          if(last==null||Workbook.Col((string)last.Attribute("r"))<edge){
           row.Add(new XElement(n+"c",new XAttribute("r",Workbook.Column(edge)+y),new XAttribute("s",0),new XAttribute("t","inlineStr"),new XElement(n+"is",new XElement(n+"t",""))));

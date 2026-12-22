@@ -1,0 +1,21 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Из Google в Excel</title>
+<style>
+*{box-sizing:border-box}body{width:326px;margin:0;padding:18px;font:14px/1.45 "Segoe UI",sans-serif;color:#142e26}
+header{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#166441}
+header span{font-weight:400;color:#64776f;margin-left:auto}
+h1{font-size:19px;margin:12px 0 4px;line-height:1.3;overflow-wrap:anywhere}
+#list{max-height:215px;overflow:auto;margin:10px 0 16px;border:1px solid #d5e0dc;border-radius:8px}
+label{display:flex;gap:9px;align-items:center;padding:8px;cursor:pointer;overflow-wrap:anywhere}
+label:hover,label:has(:checked){background:#eff8f3}input{accent-color:#147447;width:16px;height:16px;flex-shrink:0}
+select,button{width:100%;font:inherit;border:1px solid #c8d6cf;border-radius:7px;padding:8px;background:white;color:inherit;margin-top:6px}
+button{color:white;background:#116b43;font-weight:600;cursor:pointer;margin-top:14px;border:0;padding:11px}
+button:disabled{background:#dce7e1;color:#586e63;cursor:default}
+p{margin:8px 0 0;font-size:12px;color:#51655c}#error{color:#a03920}
+</style>
+<header><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h17l-5-5M21 16H4l5 5"/></svg> SheetBridge <span>Google Таблицы → Excel</span></header>
+<h1 id="title">Ищу листы…</h1>
+<section hidden id="form"><div id="list"></div>
+<strong>В какую книгу Excel</strong><select id="book" aria-label="Книга Excel"></select>
+<button id="copy" disabled>Скопировать в Excel</button>
+<p>Оригиналы останутся в Google. Для переноса временно скачивается вся книга XLSX.</p></section>
+<p id="error" role="status"></p><script src="panel.js"></script></html>

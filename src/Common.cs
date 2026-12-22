@@ -14,6 +14,8 @@ namespace SheetBridge {
   public string title {get;set;} public string gid {get;set;} public string book {get;set;}
   public int tab {get;set;} public bool active {get;set;} public long time {get;set;}
   internal int pid;
+  public string[] incoming {get;set;}
+  public string destination {get;set;}
   internal long window;
   internal bool Manual {get{return window!=0;}}
   public override string ToString(){if(Manual)return title+"  ·  Ctrl+V";return (active?"●  ":"     ")+title+"   ·   …"+book.Substring(Math.Max(0,book.Length-7));}
@@ -47,7 +49,7 @@ namespace SheetBridge {
    using(var stream=map.CreateViewStream())return Receive(stream);
   }
 #if HOST
-  static int opTimeout(Dictionary<string,object> req){return new[]{"upload","apply"}.Contains((string)req["op"])?45000:15000;}
+  static int opTimeout(Dictionary<string,object> req){return new[]{"upload","apply","exportBook"}.Contains((string)req["op"])?45000:15000;}
   [STAThread] public static void Main(string[] args) {
    if(args.Length==0 || args[0]!="chrome-extension://"+Id+"/")return;
    var input=Console.OpenStandardInput(); var output=Console.OpenStandardOutput();
@@ -61,7 +63,7 @@ namespace SheetBridge {
      try{
       var request=Get(map);
       var req=Read<Dictionary<string,object>>(request);
-      if(!req.ContainsKey("nonce") || !new[]{"list","focus","paste","reserve","fill","plan","chunk","upload","apply","verify"}.Contains((string)req["op"]))continue;
+      if(!req.ContainsKey("nonce") || !new[]{"list","focus","paste","reserve","fill","plan","chunk","upload","apply","verify","exportBook","exportEnd"}.Contains((string)req["op"]))continue;
       Send(output,request);
       string reply;
       while(responses.TryTake(out reply,opTimeout(req))){
@@ -83,7 +85,7 @@ namespace SheetBridge {
      try{
       string nonce=Guid.NewGuid().ToString("N");outgoing.Reset();
       Put(map,Json(new{op,nonce,tab=t.tab,book=t.book,newGid=gid,marker=marker,name=nameToUse,expectedTitle=t.title}));incoming.Set();
-      if(outgoing.WaitOne(op=="list"||op=="focus"?4600:op=="upload"||op=="apply"?46000:16000)){
+      if(outgoing.WaitOne(op=="list"||op=="focus"?4600:op=="upload"||op=="apply"||op=="exportBook"?46000:16000)){
        var r=Read<Reply>(Get(map));Put(map,"{}"); if(r.nonce==nonce)return r;
       }
      }finally{gate.ReleaseMutex();}
@@ -93,12 +95,12 @@ namespace SheetBridge {
   internal static Reply Stage(Tab t,string op,string gid,string marker,string title){return Ask(t.pid,op,t,gid,marker,title);}
   internal static Reply Paste(Tab t, string marker,string title){if(t.Manual)return new Reply{error=SheetWindows.Focus(t)?"window":"windowLost"};return Ask(t.pid,"paste",t,"",marker,title);}
   internal static volatile string Status="Поиск таблиц…";
-  internal static Tab[] Tabs(){
+  internal static Tab[] Tabs(string receiver="",string destination=""){
    int hosts=0,connected=0;
    var tabs=new List<Tab>();
    foreach(var proc in Process.GetProcessesByName("SheetBridgeHost")){
     using(proc){
-     hosts++;var r=Ask(proc.Id,"list",new Tab(),"");if(r.tabs!=null)connected++;
+     hosts++;var r=Ask(proc.Id,"list",new Tab(),"",receiver,destination);if(r.tabs!=null)connected++;
      foreach(var t in r.tabs??new Tab[0]){
       if(!Regex.IsMatch(t.book??"","^[a-zA-Z0-9_-]+$"))continue;
       t.pid=proc.Id;tabs.Add(t);
