@@ -21,6 +21,7 @@ namespace SheetBridge {
   public void Delete(bool temporary){parent.items.Remove(this);}
  }
  internal sealed class TestExcel {
+  public object StatusBar{get;set;}
   public Dictionary<string,TestControl> CommandBars=new Dictionary<string,TestControl>{{"Ply",new TestControl()}};
  }
  internal static class MenuTest {
@@ -39,6 +40,16 @@ namespace SheetBridge {
    Assert(SheetWindows.Clean("1: Тест - Google Таблицы, профиль Работа — Яндекс Браузер")=="Тест","Yandex title, profile and window number");
    Assert(SheetWindows.Clean("Google Диск — Яндекс Браузер")==""&&SheetWindows.Clean("Отчёт - Google Sheets - Google Chrome")=="Отчёт","only spreadsheet browser windows");
    using(var menu=new ExcelMenu(x,true)){
+    x.StatusBar=false;
+    menu.ShowStatus("Загрузка…");
+    Assert(((string)x.StatusBar).Contains("Загрузка"),"progress on Excel status bar");
+    menu.ShowStatus("Готово",5);menu.ClearStatus();
+    Assert(Object.Equals(x.StatusBar,false),"Excel controls the status bar after a transfer");
+    x.StatusBar="Other";
+    menu.ShowStatus("Загрузка…");menu.ClearStatus();
+    Assert((string)x.StatusBar=="Other","restore another add-in's initial status");
+    menu.ShowStatus("Работаю…");x.StatusBar="Changed";menu.ClearStatus();
+    Assert((string)x.StatusBar=="Changed","do not clear unrelated status");
     menu.Rebuild(list);
     Assert(ply.Count==3&&ply[1].kind==10&&ply[2].kind==10&&ExcelMenu.Present(x),"native popup menus mounted");
     Assert(ply[1].Caption.StartsWith("Копировать")&&ply[2].Caption.StartsWith("Переместить"),"copy and move are separate");
@@ -52,8 +63,10 @@ namespace SheetBridge {
     Assert(Object.ReferenceEquals(root,ply[1]),"stable root on refresh");
     Assert(ply.Count==3&&ply[1].Controls.Count==3&&ply[1].Controls[1].Caption.Contains("7654321"),"closed tab removed, no duplicate controls");
     menu.Rebuild(new Tab[0]);
+    menu.ShowStatus("Загрузка…");
     Assert(ply[1].Controls[1].Enabled==false&&ply[1].Controls[2].Fire!=null,"empty list and reload");
    }
+   Assert((string)x.StatusBar=="Changed","reset status on unload");
    Assert(ply.Count==1&&ply[1].Caption=="Excel built-in","preserve Excel built-ins on unload");
    var ok=new Reply{ok=true,created="Продажи"};
    Assert(!ExcelMenu.CanRemove(false,ok)&&!ExcelMenu.CanRemove(true,new Reply{ok=false,created="Лист 2",error="manual"})&&!ExcelMenu.CanRemove(true,new Reply{ok=true})&&ExcelMenu.CanRemove(true,ok),"deletion prompt only on positive move acknowledgement");

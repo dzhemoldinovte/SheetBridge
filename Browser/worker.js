@@ -35,7 +35,10 @@ async function layoutRequest(m){
     const opened=await ui('open',{original:t.original,names:t.names});
     if(!opened?.ok)return opened||{error:'menu'};
     let frame,problem='picker';
-    for(let i=0;i<24;i++){
+    // A cold Drive picker can take longer than 8 s. Only poll before submission.
+    // Keep room for the final target check within the 45 s host timeout.
+    const deadline=Date.now()+32000;
+    while(Date.now()<deadline){
       await new Promise(r=>setTimeout(r,350));
       let frames;
       try{frames=await chrome.scripting.executeScript({target:{tabId:m.tab,allFrames:true},func:uploadPicker,args:[null,null]})}
@@ -136,12 +139,13 @@ async function sheetDialog(book,phase,plan){
 async function uploadPicker(name,parts){
   if(window===top||location.origin!=='https://docs.google.com'||!/^\/(?:u\/\d+\/)?picker(?:\/|$)/.test(location.pathname)||document.visibilityState!=='visible')return null;
   const visible=el=>el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
-  const find=re=>Array.from(document.querySelectorAll('[role=tab],button,[role=button],span,div')).find(el=>visible(el)&&re.test(el.innerText?.trim()));
+  const find=re=>Array.from(document.querySelectorAll('[role=tab],button,[role=button],span,div')).find(el=>visible(el)&&
+    [el.innerText,el.getAttribute('aria-label')].some(s=>s&&re.test(s.trim())));
   const browse=find(/^(Обзор|Выбрать файл|Выбрать файлы|Browse)$/i);
   if(!browse){
     if(!name){
       const upload=find(/^(Добавить|Загрузка|Загрузить|Upload)$/i);
-      if(upload)upload.click();
+      if(upload&&upload.closest('[role=tab]')?.getAttribute('aria-selected')!=='true')upload.click();
       return {stage:upload?'picker-tab':'picker-loading'};
     }
     return {error:'upload-tab'};

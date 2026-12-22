@@ -64,6 +64,44 @@ namespace SheetBridge {
   readonly List<object> top=new List<object>();
   readonly List<MenuSink> hooks=new List<MenuSink>();
   int handle;
+  // Excel COM calls must stay on the menu's UI thread.
+  string lastExport;
+  void ShowExport(){
+   try{
+    if(!File.Exists(lastExport)){ShowStatus("Файл больше недоступен.",10);return;}
+    Process.Start("explorer.exe","/select,\""+lastExport+"\"");
+   }catch(Exception e){ShowStatus(e.Message,20);}
+  }
+  object priorStatus;
+  string ownStatus;
+  DateTime clearStatusAt;
+  internal void ShowStatus(string message,int seconds=0){
+   string value="SheetBridge  •  "+Regex.Replace(message??"","[\\p{Cc}\\p{Cf}]+"," ").Trim();
+   if(value.Length>235)value=value.Substring(0,Char.IsHighSurrogate(value[234])?234:235)+"…";
+   try{
+    dynamic app=excel;
+    object currentStatus=app.StatusBar;
+    if(ownStatus==null||!Object.Equals(currentStatus,ownStatus))priorStatus=currentStatus;
+    if(!Object.Equals(currentStatus,value))app.StatusBar=value;
+    ownStatus=value;
+    clearStatusAt=seconds==0?DateTime.MaxValue:DateTime.UtcNow.AddSeconds(seconds);
+   }catch{}
+  }
+  internal void ClearStatus(){
+   if(ownStatus==null)return;
+   try{
+    dynamic app=excel;
+    if(Object.Equals((object)app.StatusBar,ownStatus)){
+     // Excel may coerce a boxed Boolean to localized text on a late-bound assignment.
+     if(priorStatus is string&&!String.IsNullOrEmpty((string)priorStatus))app.StatusBar=(string)priorStatus;
+     else {
+      app.StatusBar=false;
+      if(app.StatusBar is string)app.StatusBar="";
+     }
+    }
+    priorStatus=null;ownStatus=null;
+   }catch{}
+  }
   Action queued;
   readonly Dictionary<string,TargetAction> ribbon=new Dictionary<string,TargetAction>();
   Task<Tab[]> scan;
@@ -93,6 +131,7 @@ namespace SheetBridge {
   }
   void Tick(object sender,EventArgs args){
    if(disposed)return;
+   if(ownStatus!=null&&DateTime.UtcNow>=clearStatusAt)ClearStatus();
    if(pending!=null){pending();return;}
    if(busy)return;
    if(queued!=null){var task=queued;queued=null;task();return;}
@@ -153,6 +192,7 @@ namespace SheetBridge {
       AddButton((object)popup,cmd.Caption,()=>Run(cmd),false,cmd.Key);
      }
      AddButton((object)popup,"Обновить список",RequestRefresh,true,kind+".refresh");
+     if(lastExport!=null)AddButton((object)popup,"Показать XLSX для ручного импорта",ShowExport,false,kind+".export");
      AddButton((object)popup,"Другие способы переноса…",OpenOptions,false,kind+".options");
     }
     LastError="";
@@ -172,10 +212,12 @@ namespace SheetBridge {
     }menu.Add(sub);
    }
    menu.Add(new XElement(ns+"button",new XAttribute("id","SBReload"),new XAttribute("label","Обновить список"),new XAttribute("onAction","SendTarget")));
+   if(lastExport!=null)menu.Add(new XElement(ns+"button",new XAttribute("id","SBExport"),new XAttribute("label","Показать XLSX для ручного импорта"),new XAttribute("onAction","SendTarget")));
    menu.Add(new XElement(ns+"button",new XAttribute("id","SBMore"),new XAttribute("label","Другие способы переноса…"),new XAttribute("onAction","SendSheet")));
    return menu.ToString(SaveOptions.DisableFormatting);
   }
   internal void RibbonAction(string key){
+   if(key=="SBExport"){ShowExport();return;}
    if(key=="SBReload"){RequestRefresh();return;}
    TargetAction a;if(!ribbon.TryGetValue(key,out a))return;
    if(!current.Any(t=>TargetAction.Matches(a.Tab,t))&&!a.Tab.Manual){
@@ -216,7 +258,7 @@ namespace SheetBridge {
    ClearHooks();foreach(dynamic c in top)try{c.Delete(true);}catch{}top.Clear();
   }
   public void Dispose(){
-   if(disposed)return;disposed=true;pending=null;timer.Stop();timer.Dispose();ClearControls();ribbon.Clear();
+   if(disposed)return;disposed=true;pending=null;timer.Stop();timer.Dispose();ClearStatus();ClearControls();ribbon.Clear();
   }
  }
 

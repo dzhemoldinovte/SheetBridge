@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SheetBridge для Excel",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "Перенос выбранных листов из Excel в открытую Google Таблицу с формулами и связями.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzQKJDM10Sm2HuajnjyHhFFmRYgCehtrtKHDWs0HzY+3lhG0r6vwNf8ZE4SKIO6jNVdHkVksA6uextmn9O7IdJEarK+gXz3iBqi++TavIm5+V75AqeS62ZnFP8ttvM4MpfPI4scIPWxWPIRMb+GypVMmJjMmQ8Z0kQJ1jr3uYGQ27wrU3TREN0syqfGLjt7wXVkYe1WnBZjwLsN7d49mXf5ny8c/cNYuwdoRqeYkEiOkuXoojpJmoo4xTHP9WFJ3BAK4PFU+R/pViG6jSEwDZi6x2ecyXEkU6bSUCOdLdH7QBK5ttVzX6IotIGyCK4EoFz7ONwkE7uHfKpUoLwCoDlQIDAQAB",
   "permissions": [

@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Reflection;
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("4.2.0.0")]
+[assembly: AssemblyVersion("4.3.0.0")]
 namespace SheetBridge {
  [ComVisible(true),Guid("B65AD801-ABAF-11D0-BB8B-00A0C90F2744"),InterfaceType(ComInterfaceType.InterfaceIsDual)]
  public interface IDTExtensibility2 {

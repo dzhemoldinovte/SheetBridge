@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 using System.Threading;
-using System.Diagnostics;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 namespace SheetBridge {
@@ -13,7 +12,8 @@ namespace SheetBridge {
   internal Tab target;
   internal Page[] pages;
   internal Formulas[] stats;
-  internal bool large;
+  internal volatile string progress="Проверяю вкладки Google…";
+  internal bool large,verified;
   internal string reason="";
   readonly string marker=Guid.NewGuid().ToString("N");
   Dictionary<string,string> map;
@@ -75,6 +75,7 @@ namespace SheetBridge {
    }
    var dir=Path.Combine(Wire.Home,"Exports");Directory.CreateDirectory(dir);
    largeFile=Path.Combine(dir,"SheetBridge-"+marker.Substring(0,12)+".xlsx");
+   progress="Подготавливаю листы и формулы…";
    try{stats=Pack.Create(file,pages,largeFile,map);digest=Digest(largeFile);}
    catch{if(File.Exists(largeFile))File.Delete(largeFile);throw;}
    foreach(var p in pages)summary+=p.name+"   →   "+map[p.name]+"\n";
@@ -87,17 +88,21 @@ namespace SheetBridge {
    using(var s=File.OpenRead(largeFile)){
     var buf=new byte[384*1024];int count;
     while((count=s.Read(buf,0,buf.Length))>0){
+     progress="Передаю файл в браузер… "+(100*s.Position/s.Length)+"%";
      if(!Stage("chunk",Convert.ToBase64String(buf,0,count),(sequence++).ToString()).ok){Manual("Передача остановлена до загрузки файла.");return;}
     }
    }
+   progress="Загружаю в Google Таблицы…";
    var upload=Stage("upload",Wire.Json(pages.Select(p=>map[p.name]).ToArray()),sequence.ToString());
    if(!upload.ok){Manual("Не удалось завершить загрузку ("+(upload.error??"нет ответа")+").");return;}
+   progress="Добавляю новые листы…";
    var result=Stage("apply");
    if(!result.ok){Manual("Проверьте диалог импорта ("+(result.error??"нет ответа")+").");return;}
+   progress="Проверяю появление листов…";
    for(int i=0;i<60;i++){
     Thread.Sleep(1000);
     var check=Stage("verify");
-    if(check.ok){try{File.Delete(largeFile);}catch{}return;}
+    if(check.ok&&String.IsNullOrEmpty(check.error)){verified=true;try{File.Delete(largeFile);}catch{}return;}
     if(check.error!="waiting")break;
    }
    Manual("Google не подтвердил добавление всех вкладок. Перед повтором проверьте результат.");
@@ -149,37 +154,41 @@ namespace SheetBridge {
      if(!Exporter.Movable(x.ActiveSheet)||visible<=names.Length)throw new Exception("Для перемещения нужна сохранённая книга без защиты и ещё один видимый лист. Доступно копирование.");
     }
     if((int)x.CalculationState!=0)throw new Exception("Дождитесь завершения расчёта Excel. При ручном расчёте нажмите F9.");
+    lastExport=null;signature=null;
+    ShowStatus("Готовлю копию для «"+a.Tab.title+"»…");
     temp=Snapshot(original);
     var batch=new Batch(temp,names,a.Tab);
-    string list=String.Join("\n",names.Take(12))+(names.Length>12?"\n…":"");
-    if(!Confirm(owner,"Добавить листы с оформлением в «"+a.Tab.title+"»?\n\n"+list+"\n\nGoogle загрузит на ваш Диск отдельный XLSX с выбранными листами, включая скрытые строки и столбцы. Для невыбранных листов программа найдёт одноимённые вкладки Google. Если совпадения нет, сохранит результат Excel. Дождитесь импорта и не переключайте вкладки.\n\nСуществующие листы не заменяются."))return;
     string path=temp;
+    ShowStatus(batch.progress);
     var task=Task.Run(()=>{try{batch.Send();}finally{File.Delete(path);}});
     temp=null;
     pending=delegate(){
-     if(!task.IsCompleted)return;pending=null;
+     if(!task.IsCompleted){ShowStatus(batch.progress);return;}pending=null;
      try{
       task.GetAwaiter().GetResult();
-      if(batch.large){
-       if(!a.Tab.Manual)Wire.Focus(a.Tab,"");else SheetWindows.Focus(a.Tab);
-       Process.Start("explorer.exe","/select,\""+batch.largeFile+"\"");
-       MessageBox.Show(owner,batch.reason+"\n\nЕсли открылось окно выбора места импорта, выберите «Вставить новые листы». Не заменяйте таблицу. Если загрузка ещё не началась, перетащите выделенный XLSX в «Файл → Импортировать → Добавить». Проверьте, что имена не заняты.\n\n"+batch.largeFile+"\n\n"+batch.Info()+"\nОригинал сохранён.","SheetBridge 4.2");return;
+      if(batch.large||!batch.verified){
+       lastExport=batch.largeFile;
+       signature=null;
+       ShowStatus(batch.reason+" Оригинал сохранён. Проверьте вкладки. Файл доступен в меню переноса.",35);
+       return;
       }
-      string note=batch.summary+"\n"+batch.Info()+"\nПроверьте сохранение, формулы и итоги в браузере.";
-      if(!a.Move){MessageBox.Show(owner,note,"SheetBridge 4.2 • отправлено");return;}
-      if(!Confirm(owner,note+"\n\nЧасть оформления и объекты Excel могут отсутствовать. Удаление исходных листов может нарушить другие ссылки.\n\nВы проверили все листы и хотите удалить их из оригинала с резервной копией?"))return;
+      string done="Скопировано листов — "+names.Length+". Формул — "+batch.stats.Sum(s=>s.live)+". Заменено значениями — "+batch.stats.Sum(s=>s.fixedCount)+".";
+      if(!a.Move){ShowStatus(done,6);return;}
+      string note="В таблицу «"+a.Tab.title+"» добавлено листов — "+names.Length+".\n"+String.Join("\n",batch.summary.Split('\n').Take(8))+(names.Length>8?"\n…":"");
+      ShowStatus(done+" Оригинал сохранён.",8);
+      if(!Confirm(owner,note+"\n\nУдалить исходные листы из Excel с резервной копией?\n\nПроверьте результат в Google. Другие формулы Excel могут потерять ссылки. Если выбрать «Нет», обе копии останутся на месте."))return;
       if(!Object.ReferenceEquals((object)x.ActiveWorkbook,original)||(string)book.FullName!=source||!names.SequenceEqual(Group(excel))||!Exporter.Movable(x.ActiveSheet))throw new Exception("Исходная книга или выделение изменились. Удаление отменено.");
       string backup=Exporter.Backup(x.ActiveSheet);
       if(!batch.Unchanged(backup))throw new Exception("Данные изменились. Удаление отменено.");
       int before=book.Sheets.Count;bool alerts=x.DisplayAlerts;
       try{x.DisplayAlerts=false;x.ActiveWindow.SelectedSheets.Delete();}finally{x.DisplayAlerts=alerts;}
       if(book.Sheets.Count!=before-names.Length)throw new Exception("Проверьте исходную книгу. Резервная копия: "+backup);
-      MessageBox.Show(owner,"Проверьте ссылки перед сохранением. Резервная копия:\n"+backup,"SheetBridge 4.2");
-     }catch(Exception e){MessageBox.Show(owner,e.Message,"SheetBridge 4.2",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+      ShowStatus("Перемещено листов — "+names.Length+". Книга не сохранена. Резервная копия — "+backup,15);
+     }catch(Exception e){ShowStatus("Проверьте результат переноса. "+e.Message,35);}
      finally{busy=false;RequestRefresh();}
     };
-   }catch(Exception ex){MessageBox.Show(owner,ex.Message,"SheetBridge 4.2",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
-   finally{if(temp!=null&&File.Exists(temp))File.Delete(temp);if(pending==null){busy=false;RequestRefresh();}}
+   }catch(Exception ex){ShowStatus("Перенос не начат. "+ex.Message,25);}
+   finally{if(temp!=null)try{File.Delete(temp);}catch{}if(pending==null){busy=false;RequestRefresh();}}
   }
  }
 }

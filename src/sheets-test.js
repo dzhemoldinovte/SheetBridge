@@ -41,3 +41,26 @@ async function scenario(mode) {
  assert(inserts<=1);console.log('OK '+mode+' => '+(r.error||'paste')+' / '+pasted);
 }
 (async()=>{for(const scenarioName of ['ok','other','view','locked','race','moved','blocked','changed'])await scenario(scenarioName);})();
+
+async function pickerTest(mode){
+ let now=0, uploads=0;
+ const tab={url:'https://docs.google.com/spreadsheets/d/demo/edit',title:'Demo',id:10,windowId:5};
+ const chrome={tabs:{get:async()=>tab,update:async()=>{}},windows:{update:async()=>{}},
+  scripting:{executeScript:async({target,args,func})=>{
+   if(func.name==='sheetDialog')return [{result:{ok:args[1]!=='safe'||mode!=='changed',names:['Data']}}];
+   if(target.allFrames)return [{frameId:2,result:now<14000||mode==='timeout'?{stage:'picker-loading'}:{ready:true}}];
+   uploads++;return [{result:{ok:true}}];
+  }}};
+ const ctx=vm.createContext({chrome,URL,URLSearchParams,Date:{now:()=>now},setTimeout:(fn,ms)=>{if(ms<600000){now+=ms;fn()}}});
+ vm.runInContext(source.slice(0,source.indexOf('async function request(')),ctx);
+ const m={tab:10,book:'demo',expectedTitle:'Demo',marker:'a'.repeat(32)};
+ await ctx.layoutRequest({...m,op:'plan'});
+ await ctx.layoutRequest({...m,op:'chunk',name:'YQ==',newGid:'0'});
+ const upload={...m,op:'upload',name:'["Summary"]',newGid:'1'};
+ const result=await ctx.layoutRequest(upload);
+ assert.equal(result.error,mode==='timeout'?'picker-loading':mode==='changed'?'changed':undefined);
+ assert.equal((await ctx.layoutRequest(upload)).error,'phase');
+ assert.equal(uploads,mode==='slow'?1:0);
+ assert(now>=14000&&now<35000);console.log('OK picker '+mode+', uploads '+uploads);
+}
+(async()=>{for(const mode of ['slow','timeout','changed'])await pickerTest(mode)})();
