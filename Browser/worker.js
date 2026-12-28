@@ -207,7 +207,9 @@ async function inspectSource(t){
   return (await chrome.scripting.executeScript({target:{tabId:t.tab},func:sourceTabs,args:[t.book]}))[0]?.result;
 }
 async function panel(m){
-  connect();
+  if(m.op==='status')return {error:connectionError};
+  if(m.op==='retry'){wake();return {error:connectionError};}
+  if(m.op!=='books')connect();
   if(m.op==='books')return {books:availableBooks()};
   const [raw]=await chrome.tabs.query({active:true,currentWindow:true});
   if(!raw)return {error:'Откройте Google Таблицу.'};
@@ -520,33 +522,65 @@ async function insertSheet(book, marker, requested, op="paste", expected="") {
   return {ok:seen&&(handled||dispatched),error:handled||dispatched?'':'manual',created:final};
 }
 let port;
-function connect() {
-  if(port) return;
+let timer=null,attempt=0,connectionError='';
+const delays=[1000,3000,8000,16000];
+// A browser profile can start before its native host is available. Reconnect
+// only the transport. Never resend an import or a deletion request.
+function offline(reason){
+  connectionError=reason||'Не удалось запустить модуль SheetBridge.';
+  chrome.action.setBadgeText({text:'!'});
+  chrome.action.setTitle?.({title:'SheetBridge · '+connectionError});
+  if(timer===null&&attempt<delays.length){
+    timer=setTimeout(()=>{timer=null;connect()},delays[attempt++]);
+  }
+}
+function wake(){
+  if(port)return;
+  if(timer!==null){clearTimeout(timer);timer=null}
+  attempt=0;
+  connect();
+}
+function connect(){
+  if(port||timer!==null)return;
   if(!chrome.runtime.connectNative){
-    chrome.action.setBadgeText({text:'!'});
-    chrome.action.setTitle({title:'SheetBridge · Браузер не разрешил связь с приложением'});
+    offline('Браузер не разрешил связь с приложением.');
     return;
   }
-  const p = chrome.runtime.connectNative('ru.sheetbridge.tabs');
+  let p;
+  try{p=chrome.runtime.connectNative('ru.sheetbridge.tabs')}
+  catch(e){offline(e.message);return}
   port=p;
+  const opened=Date.now();
+  function lost(reason){
+    if(port!==p)return;
+    port=null;
+    if(Date.now()-opened>30000)attempt=0;
+    recipients.clear();
+    transfers.clear();
+    offline(reason);
+  }
+  p.onDisconnect.addListener(()=>lost(chrome.runtime.lastError?.message));
   p.onMessage.addListener(async m=>{
+    if(port!==p)return;
+    attempt=0;
     let result;
-    try {result=await request(m);} catch(e){result={error:'closed'};}
-    if(port===p) p.postMessage({...result,nonce:m.nonce});
+    try{result=await request(m)}catch{result={error:'closed'}}
+    if(port!==p)return;
+    try{p.postMessage({...result,nonce:m.nonce})}
+    catch(e){lost(e.message);try{p.disconnect()}catch{}}
   });
-  p.onDisconnect.addListener(()=>{
-    const reason=chrome.runtime.lastError?.message||'Проверьте установку приложения.';
-    if(port===p) port=null;
-    chrome.action.setBadgeText({text:'!'});
-    chrome.action.setTitle({title:'SheetBridge · Нет соединения с Excel. '+reason});
-  });
+  connectionError='';
   chrome.action.setBadgeText({text:''});
-  chrome.action.setTitle?.({title:'SheetBridge · Модуль браузера запущен'});
+  chrome.action.setTitle?.({title:'SheetBridge · скопировать в Excel'});
 }
-chrome.tabs.onActivated?.addListener(()=>{if(!port)connect();});
-chrome.runtime.onInstalled.addListener(connect);
-chrome.runtime.onStartup.addListener(connect);
-chrome.action.onClicked.addListener(connect);
-chrome.tabs.onUpdated.addListener((id,changes,t)=>{ if(!port && pattern.test(t.url || '')) connect(); });
+chrome.runtime.onInstalled.addListener(wake);
+chrome.runtime.onStartup.addListener(wake);
+chrome.action.onClicked.addListener(wake);
+chrome.tabs.onActivated?.addListener(()=>connect());
+chrome.windows?.onFocusChanged?.addListener(id=>{if(id>=0)connect()});
+chrome.tabs.onUpdated.addListener((id,changes,t)=>{if(pattern.test(t.url||''))connect()});
+// Covers enabling the extension in an already running Edge profile and
+// recovering a discarded service worker. Concurrent events reuse one port.
+if(chrome.runtime.id)connect();
 
 

@@ -41,12 +41,13 @@ namespace SheetBridge {
    return e.Message;
   }
   internal TransferWindow(object app,string initial){
-   host=app;Text="SheetBridge 4.5   •   Excel → Google Таблицы";
+   host=app;Text="SheetBridge 4.6   •   Excel → Google Таблицы";
    AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
    BackColor=Color.White;ForeColor=ink;Font=new Font("Segoe UI",10);ClientSize=new Size(780,548);
    StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
+   B(303,18,160,"Автозапуск Edge",()=>{EdgeStart.Show(this);State(EdgeStart.Report());});
    B(475,18,142,"Диагностика",Diagnose);
-   L(24,16,440,40,"Копирование листов",19,true);
+   L(24,16,272,40,"Копирование листов",17,true);
    B(628,18,128,"Инструкция",()=>Process.Start(Path.Combine(Wire.Home,"Guide.html")));
    L(26,60,728,28,"Выберите листы и открытую таблицу. Исходная книга останется без изменений.").ForeColor=muted;
    L(24,100,320,29,"1   Листы Excel",13,true);
@@ -82,19 +83,35 @@ namespace SheetBridge {
 #endif
     if(initial!=null)Open(initial);else Active();
     await Reload();
+    var retry=new Timer{Interval=5000};
+    bool scanning=false;
+    retry.Tick+=async(x,y)=>{
+     if(busy||scanning||review||targets.Items.Count>0||!Visible||!Enabled)return;
+     scanning=true;
+     try{
+      var found=await Task.Run(()=>TargetAction.Unique(Wire.Tabs().Where(t=>!t.Manual).ToArray()));
+      if(IsDisposed||busy||review||targets.Items.Count>0||found.Length==0)return;
+      targets.Items.AddRange(found);
+      if(found.Length==1)targets.SelectedIndex=0;
+      connection.Text="Связь установлена. Выберите таблицу и проверьте её название.";
+      UpdateButtons();
+     }catch{}finally{scanning=false;}
+    };
+    FormClosed+=(x,y)=>retry.Dispose();
+    retry.Start();
    };
    UpdateButtons();
   }
   void Diagnose(){
    var lines=new System.Text.StringBuilder();
-   lines.AppendLine("SheetBridge 4.5    •    Windows "+(Environment.Is64BitOperatingSystem?"64":"32")+" бит");
+   lines.AppendLine("SheetBridge 4.6    •    Windows "+(Environment.Is64BitOperatingSystem?"64":"32")+" бит");
    foreach(var view in new[]{Microsoft.Win32.RegistryView.Registry32,Microsoft.Win32.RegistryView.Registry64}){
     if(view==Microsoft.Win32.RegistryView.Registry64&&!Environment.Is64BitOperatingSystem)continue;
     using(var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser,view)){
      using(var k=hive.OpenSubKey(@"Software\Classes\CLSID\{452FDD1E-2707-4F03-B6D1-B013D9D4723D}\InprocServer32"))
      using(var a=hive.OpenSubKey(@"Software\Microsoft\Office\Excel\Addins\SheetBridge.Connect")){
       Uri uri;
-      bool ok=k!=null&&Uri.TryCreate(k.GetValue("CodeBase") as string,UriKind.Absolute,out uri)&&uri.IsFile&&File.Exists(uri.LocalPath)&&Convert.ToString(k.GetValue("Assembly")).Contains("Version=4.5.");
+      bool ok=k!=null&&Uri.TryCreate(k.GetValue("CodeBase") as string,UriKind.Absolute,out uri)&&uri.IsFile&&File.Exists(uri.LocalPath)&&Convert.ToString(k.GetValue("Assembly")).Contains("Version=4.6.");
       lines.AppendLine("Регистрация Excel "+(view==Microsoft.Win32.RegistryView.Registry32?"32":"64")+" бит — "+(!ok?"повторите установку":a==null||!Object.Equals(a.GetValue("LoadBehavior"),3)?"автозагрузка не включена":"настроена"));
      }
     }
@@ -108,6 +125,7 @@ namespace SheetBridge {
    bool installed=false;
    try{var data=Wire.Read<System.Collections.Generic.Dictionary<string,object>>(File.ReadAllText(json));installed=File.Exists((string)data["path"]);}catch{}
    lines.AppendLine("Модуль браузера — "+(installed?"файл найден":"повторите установку"));
+   lines.AppendLine(EdgeStart.Report());
    lines.AppendLine("Последняя проверка — "+connection.Text);
    lines.AppendLine("\nЕсли Excel не подключён, нажмите «Открыть файл». Если браузер не подключён, выберите «Подключить браузер» или «Подготовить XLSX».");
    MessageBox.Show(this,lines.ToString(),"Проверка подключения",MessageBoxButtons.OK,MessageBoxIcon.Information);

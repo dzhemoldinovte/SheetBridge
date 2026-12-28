@@ -16,6 +16,16 @@ function books(items){
   else if(items.length>1||old){box.add(new Option('Выберите книгу…',''),0);box.value=''}
   refresh();
 }
+async function connection(retry=false){
+  try{
+    const r=await send({op:retry?'retry':'status'});
+    el('offline').hidden=!r.error;
+    el('reason').textContent=r.error?'Нет связи с приложением. Проверьте установку SheetBridge в Windows. '+r.error:'';
+  }catch{el('offline').hidden=false;el('reason').textContent='Перезагрузите расширение в браузере.'}
+}
+el('retry').onclick=()=>connection(true);
+connection();
+setInterval(()=>connection(),2000);
 async function init(){
   info=await send({op:'preview'});
   if(info.error){el('title').textContent=info.error;return}

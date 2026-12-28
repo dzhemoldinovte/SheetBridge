@@ -56,7 +56,7 @@ namespace SheetBridge {
   static void Install(){
    Extract();
    string dll=Path.Combine(dest,dllName),manifest=Path.Combine(dest,"host.json");
-   var json=Wire.Json(new{name="ru.sheetbridge.tabs",description="SheetBridge for Excel",path=Path.Combine(dest,hostName),type="stdio",allowed_origins=new[]{"chrome-extension://"+Wire.Id+"/"}});
+   var json=Wire.Json(new{name="ru.sheetbridge.tabs",description="SheetBridge for Excel",path=Path.Combine(dest,hostName),type="stdio",allowed_origins=Wire.Origins()});
    ReplaceFile(manifest,output=>{var data=Encoding.UTF8.GetBytes(json);output.Write(data,0,data.Length);});
    var name=AssemblyName.GetAssemblyName(dll);
    Write(Root,"",Prog);Write(Root+@"\ProgId","",Prog);
@@ -77,6 +77,7 @@ namespace SheetBridge {
   static void Remove(){
    foreach(var view in Views())using(var hive=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,view))
     foreach(string path in new[]{Excel,Chrome,Edge,Yandex,Chromium,App,Root})hive.DeleteSubKeyTree(path,false);
+   try{EdgeStart.Remove();}catch(Exception e){MessageBox.Show(e.Message,"Автозапуск Edge");}
    Auth.Forget();
    try{
     string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SheetBridge.lnk");
@@ -90,12 +91,12 @@ namespace SheetBridge {
     Application.EnableVisualStyles();
     bool installed;
     using(var key=Registry.CurrentUser.OpenSubKey(Excel)){installed=key!=null;}
-    string intro="SheetBridge 4.5   /   Excel ↔ Google Таблицы\n\nПрограмма настроит надстройку Excel и подключение к Edge, Chrome и Яндекс Браузеру для текущего пользователя. Закройте окно SheetBridge перед обновлением. Открытые книги останутся на месте.\n\nПосле установки откроется приложение. Для первого подключения подтвердите расширение в браузере. Если Excel открыт, перезапустите его после сохранения работы.\n\n"+dest;
+    string intro="SheetBridge 4.6   /   Excel ↔ Google Таблицы\n\nПрограмма настроит надстройку Excel и подключение к Edge, Chrome и Яндекс Браузеру для текущего пользователя. Закройте окно SheetBridge перед обновлением. Открытые книги останутся на месте.\n\nПосле установки откроется приложение. Для первого подключения подтвердите расширение в браузере. Если Excel открыт, перезапустите его после сохранения работы.\n\n"+dest;
     var answer=MessageBox.Show(intro+(installed?"\n\nДа — обновить. Нет — отключить и удалить регистрацию.":"\n\nУстановить приложение и надстройку?"),"SheetBridge",installed?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,MessageBoxIcon.Information);
     if(answer==DialogResult.Cancel)return;
     if(Process.GetProcessesByName("EXCEL").Length>0){
      if(answer==DialogResult.No)throw new Exception("Для удаления надстройки закройте Excel.");
-     dllName="SheetBridge-4.5-"+Guid.NewGuid().ToString("N").Substring(0,12)+".dll";
+     dllName="SheetBridge-4.6-"+Guid.NewGuid().ToString("N").Substring(0,12)+".dll";
     }
     if(answer==DialogResult.No){
      if(MessageBox.Show("Отключить надстройку и удалить локальные данные входа? Копии книг и экспорты останутся на диске.","SheetBridge",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
@@ -108,7 +109,7 @@ namespace SheetBridge {
     }
     if(Process.GetProcessesByName("SheetBridgeApp").Length>0)throw new Exception("Закройте окно SheetBridge и повторите установку.");
     if(Process.GetProcessesByName("SheetBridgeHost").Length>0)
-     hostName=Path.Combine("Host-4.5-"+Guid.NewGuid().ToString("N").Substring(0,8),"SheetBridgeHost.exe");
+     hostName=Path.Combine("Host-4.6-"+Guid.NewGuid().ToString("N").Substring(0,8),"SheetBridgeHost.exe");
     Install();
     Process.Start(Path.Combine(dest,"SheetBridgeApp.exe"));
    }catch(Exception e){

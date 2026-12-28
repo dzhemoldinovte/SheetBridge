@@ -13,6 +13,7 @@ button:disabled{background:#dce7e1;color:#586e63;cursor:default}
 p{margin:8px 0 0;font-size:12px;color:#51655c}#error{color:#a03920}
 </style>
 <header><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h17l-5-5M21 16H4l5 5"/></svg> SheetBridge <span>Google Таблицы → Excel</span></header>
+<div id="offline" hidden><p id="reason" role="status"></p><button id="retry">Подключиться снова</button></div>
 <h1 id="title">Ищу листы…</h1>
 <section hidden id="form"><div id="list"></div>
 <strong>В какую книгу Excel</strong><select id="book" aria-label="Книга Excel"></select>

@@ -28,6 +28,13 @@ namespace SheetBridge {
  internal class Reply {public string[] names {get;set;} public string gid {get;set;} public string nonce {get;set;} public bool ok {get;set;} public string error {get;set;} public string created {get;set;} public Tab[] tabs {get;set;}}
  internal static class Wire {
   internal const string Id="chglokfhkiidobflnkpdlfifhkelnnbp";
+  // Populate only from this project's verified Microsoft Partner Center listing.
+  // Never take an extension ID from a webpage, CLI or an inbound message.
+  internal const string EdgeStoreId="";
+  internal static string[] Origins(){
+   return new[]{Id,EdgeStoreId}.Where(id=>Regex.IsMatch(id,@"\A[a-p]{32}\z")).Distinct()
+    .Select(id=>"chrome-extension://"+id+"/").ToArray();
+  }
   internal static string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SheetBridge");
   internal static string Json(object o){return new JavaScriptSerializer().Serialize(o);}
   internal static T Read<T>(string s){return new JavaScriptSerializer().Deserialize<T>(s);}
@@ -51,7 +58,7 @@ namespace SheetBridge {
 #if HOST
   static int opTimeout(Dictionary<string,object> req){return new[]{"upload","apply","exportBook"}.Contains((string)req["op"])?45000:15000;}
   [STAThread] public static void Main(string[] args) {
-   if(args.Length==0 || args[0]!="chrome-extension://"+Id+"/")return;
+   if(args.Length==0 || !Origins().Contains(args[0],StringComparer.Ordinal))return;
    var input=Console.OpenStandardInput(); var output=Console.OpenStandardOutput();
    var responses=new System.Collections.Concurrent.BlockingCollection<string>(8);
    Task.Run(()=>{try{while(true)responses.Add(Receive(input));}catch{Environment.Exit(0);}});
