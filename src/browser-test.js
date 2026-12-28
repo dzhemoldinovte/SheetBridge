@@ -3,6 +3,8 @@ const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),
 const key=JSON.parse(fs.readFileSync('Browser/manifest.json')).key;
 const id=crypto.createHash('sha256').update(Buffer.from(key,'base64')).digest('hex').slice(0,32).replace(/./g,x=>String.fromCharCode(97+parseInt(x,16)));
 assert.equal(id,'chglokfhkiidobflnkpdlfifhkelnnbp');
+const originId=process.argv.includes('--chrome-store')?'ecaephddkegacaopdbigenpkpbcnegec':id;
+console.log('Native Messaging test for',originId);
 const sheet={url:'https://docs.google.com/spreadsheets/u/1/d/target/edit?gid=1#gid=0',title:'Дашборд - Google Таблицы',id:19,windowId:9,active:true};
 const list=[sheet,{...sheet,incognito:true},{...sheet,url:'https://docs.google.com/document/d/hidden/edit'},{...sheet,url:'https://docs.google.com.evil.com/spreadsheets/d/other/edit'}];
 const event={addListener(fn){}};
@@ -18,7 +20,7 @@ vm.runInContext(fs.readFileSync('Browser/worker.js','utf8'),ctx);
  await assert.rejects(ctx.request({op:'focus',tab:19,book:'changed'}));
  assert.equal((await ctx.request({op:'paste',tab:19,book:'target',marker:'a'.repeat(32),expectedTitle:'Другая таблица'})).error,'changed');
  console.log('OK tabs filter, changed URL and title rejected');
- const host=cp.spawn('.\\SheetBridgeHost.exe',['chrome-extension://'+id+'/'],{windowsHide:true});
+ const host=cp.spawn('.\\SheetBridgeHost.exe',['chrome-extension://'+originId+'/'],{windowsHide:true});
  console.log('pid',host.pid);host.stderr.pipe(process.stderr);host.on('exit',c=>console.log('host exit',c));const timer=setTimeout(()=>{host.kill();process.exit(2)},15000);
  fake.runtime.connectNative=()=>({onMessage:{addListener:fn=>{receive=fn}},onDisconnect:event,postMessage:m=>{
   const b=Buffer.from(JSON.stringify(m)),n=Buffer.alloc(4);n.writeUInt32LE(b.length);host.stdin.write(Buffer.concat([n,b]));
