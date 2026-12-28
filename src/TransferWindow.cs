@@ -41,7 +41,7 @@ namespace SheetBridge {
    return e.Message;
   }
   internal TransferWindow(object app,string initial){
-   host=app;Text="SheetBridge 4.6   •   Excel → Google Таблицы";
+   host=app;Text="SheetBridge 4.7   •   Excel → Google Таблицы";
    AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
    BackColor=Color.White;ForeColor=ink;Font=new Font("Segoe UI",10);ClientSize=new Size(780,548);
    StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
@@ -104,14 +104,14 @@ namespace SheetBridge {
   }
   void Diagnose(){
    var lines=new System.Text.StringBuilder();
-   lines.AppendLine("SheetBridge 4.6    •    Windows "+(Environment.Is64BitOperatingSystem?"64":"32")+" бит");
+   lines.AppendLine("SheetBridge 4.7    •    Windows "+(Environment.Is64BitOperatingSystem?"64":"32")+" бит");
    foreach(var view in new[]{Microsoft.Win32.RegistryView.Registry32,Microsoft.Win32.RegistryView.Registry64}){
     if(view==Microsoft.Win32.RegistryView.Registry64&&!Environment.Is64BitOperatingSystem)continue;
     using(var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser,view)){
      using(var k=hive.OpenSubKey(@"Software\Classes\CLSID\{452FDD1E-2707-4F03-B6D1-B013D9D4723D}\InprocServer32"))
      using(var a=hive.OpenSubKey(@"Software\Microsoft\Office\Excel\Addins\SheetBridge.Connect")){
       Uri uri;
-      bool ok=k!=null&&Uri.TryCreate(k.GetValue("CodeBase") as string,UriKind.Absolute,out uri)&&uri.IsFile&&File.Exists(uri.LocalPath)&&Convert.ToString(k.GetValue("Assembly")).Contains("Version=4.6.");
+      bool ok=k!=null&&Uri.TryCreate(k.GetValue("CodeBase") as string,UriKind.Absolute,out uri)&&uri.IsFile&&File.Exists(uri.LocalPath)&&Convert.ToString(k.GetValue("Assembly")).Contains("Version=4.7.");
       lines.AppendLine("Регистрация Excel "+(view==Microsoft.Win32.RegistryView.Registry32?"32":"64")+" бит — "+(!ok?"повторите установку":a==null||!Object.Equals(a.GetValue("LoadBehavior"),3)?"автозагрузка не включена":"настроена"));
      }
     }
@@ -131,11 +131,8 @@ namespace SheetBridge {
    MessageBox.Show(this,lines.ToString(),"Проверка подключения",MessageBoxButtons.OK,MessageBoxIcon.Information);
   }
   void Connect(){
-   string folder=Path.Combine(Wire.Home,"Browser");
-   if(!File.Exists(Path.Combine(folder,"manifest.json")))throw new Exception("Файлы расширения отсутствуют. Повторите установку SheetBridge.");
-   try{Clipboard.SetText(folder);}catch{Process.Start(Path.Combine(Wire.Home,"Guide.html"));throw new Exception("Буфер обмена занят. Выберите папку %LOCALAPPDATA%\\SheetBridge\\Browser.");}
-   State("Путь к папке скопирован. В Edge откройте edge://extensions → Режим разработчика → Загрузить распакованное. Вставьте путь через Ctrl+V. Затем откройте таблицу и нажмите «Обновить».");
-   Process.Start(Path.Combine(Wire.Home,"Guide.html"));
+   using(var page=new Welcome(null,null))page.ShowDialog(this);
+   refresh.PerformClick();
   }
   void ReviewDone(){review=false;UpdateButtons();}
   void UpdateButtons(){

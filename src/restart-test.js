@@ -5,7 +5,7 @@ const event=()=>{let handlers=[];return {addListener(f){handlers.push(f)},fire(.
 function session(throwFirst=false){
  const ports=[],timers=new Map(),badges=[];let seq=0,time=0;
  const chrome={
-  runtime:{id:'chglokfhkiidobflnkpdlfifhkelnnbp',onMessage:event(),onStartup:event(),onInstalled:event(),
+  runtime:{getManifest:()=>({version:'4.7.0'}),id:'chglokfhkiidobflnkpdlfifhkelnnbp',onMessage:event(),onStartup:event(),onInstalled:event(),
    connectNative(name){
     assert.equal(name,'ru.sheetbridge.tabs');
     if(throwFirst){throwFirst=false;throw Error('host not ready')}
@@ -16,7 +16,7 @@ function session(throwFirst=false){
   tabs:{onUpdated:event(),onActivated:event(),query:async()=>[{id:9,url:'https://docs.google.com/spreadsheets/d/demo/edit',title:'Demo'}]},
   windows:{onFocusChanged:event()}
  };
- const ctx=vm.createContext({chrome,URL,URLSearchParams,Date:{now:()=>time},
+ const ctx=vm.createContext({chrome,navigator:{userAgent:'Mozilla/5.0 Edg/139.0'}, URL,URLSearchParams,Date:{now:()=>time},
    setTimeout(f,ms){timers.set(++seq,{f,ms});return seq},clearTimeout(i){timers.delete(i)}});
  vm.runInContext(code,ctx);
  return {chrome,ports,timers,badges,run(ms){
@@ -37,6 +37,8 @@ function session(throwFirst=false){
   await ports[0].onDisconnect.fire();assert.equal(timers.size,0);
   await ports[1].onMessage.fire({op:'list',nonce:'sample'});
   assert.equal(ports[1].responses[0].tabs[0].book,'demo');
+  assert.equal(ports[1].responses[0].browser,'edge');assert.equal(ports[1].responses[0].version,'4.7.0');
+  console.log('OK setup recognizes Edge version and browser');
   console.log('OK reconnect, ignore stale port, restore tab list');
   for(const ms of [1000,3000,8000,16000]){await ports.at(-1).onDisconnect.fire();run(ms)}
   await ports.at(-1).onDisconnect.fire();assert.equal(timers.size,0);

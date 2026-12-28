@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $browser = Join-Path (Split-Path $PSScriptRoot -Parent) 'Browser'
-$dest = Join-Path $PSScriptRoot 'SheetBridge-Edge-4.6.zip'
+$dest = Join-Path $PSScriptRoot 'SheetBridge-Edge-4.7.zip'
 $staging = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($staging) | Out-Null
 function Write-BridgeIcon([int]$Size,[string]$Path) {
@@ -31,7 +31,7 @@ $source = @('panel.html','panel.js','worker.js')
 $assets = @('manifest.json','icon16.png','icon32.png','icon48.png','icon128.png')
 try {
  $manifest = Get-Content -Raw -Encoding UTF8 (Join-Path $browser 'manifest.json') | ConvertFrom-Json
- if ($manifest.version -ne '4.6.0') {throw 'Expected 4.6.0'}
+ if ($manifest.version -ne '4.7.0') {throw 'Expected 4.7.0'}
  $manifest.PSObject.Properties.Remove('key')
  $icons = [ordered]@{}
  foreach($s in 16,32,48,128){

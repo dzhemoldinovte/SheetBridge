@@ -25,7 +25,7 @@ namespace SheetBridge {
    return new Tab{book=m.Groups[1].Value,gid=Regex.Match(input,@"[?#&]gid=(\d+)").Groups[1].Value,title="По ссылке"};
   }
  }
- internal class Reply {public string[] names {get;set;} public string gid {get;set;} public string nonce {get;set;} public bool ok {get;set;} public string error {get;set;} public string created {get;set;} public Tab[] tabs {get;set;}}
+ internal class Reply {public string browser {get;set;} public string version {get;set;} public string[] names {get;set;} public string gid {get;set;} public string nonce {get;set;} public bool ok {get;set;} public string error {get;set;} public string created {get;set;} public Tab[] tabs {get;set;}}
  internal static class Wire {
   internal const string Id="chglokfhkiidobflnkpdlfifhkelnnbp";
   // Populate only from this project's verified Microsoft Partner Center listing.
@@ -101,6 +101,18 @@ namespace SheetBridge {
   }
   internal static Reply Stage(Tab t,string op,string gid,string marker,string title){return Ask(t.pid,op,t,gid,marker,title);}
   internal static Reply Paste(Tab t, string marker,string title){if(t.Manual)return new Reply{error=SheetWindows.Focus(t)?"window":"windowLost"};return Ask(t.pid,"paste",t,"",marker,title);}
+  internal static string ProbeBrowser(bool edge){
+   bool other=false;
+   foreach(var proc in Process.GetProcessesByName("SheetBridgeHost")){
+    using(proc){
+     var reply=Ask(proc.Id,"list",new Tab(),"");
+     if(reply.tabs==null)continue;
+     if(!edge||reply.browser=="edge")return reply.version??"old";
+     other=true;
+    }
+   }
+   return other?"other":"";
+  }
   internal static volatile string Status="Поиск таблиц…";
   internal static Tab[] Tabs(string receiver="",string destination=""){
    int hosts=0,connected=0;

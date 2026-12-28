@@ -128,6 +128,14 @@ namespace SheetBridge {
   }
   internal static void Run(){
    Assert(Wire.Origins().Contains("chrome-extension://"+Wire.Id+"/")&&Wire.Origins().All(v=>Regex.IsMatch(v,@"\Achrome-extension://[a-p]{32}/\z")),"explicit extension origin allowlist");
+   Assert(Welcome.Pick(new[]{"Default"},"")==0&&Welcome.Pick(new[]{"Default","Profile 1"},"")==-1&&Welcome.Pick(new[]{"Default","Profile 1"},"Profile 1")==1,"setup uses single or saved profile, no guessing");
+   using(var setup=new Welcome(()=>{},null)){
+    setup.Opacity=0;setup.ShowInTaskbar=false;setup.Show();
+    Assert(setup.Controls.OfType<System.Windows.Forms.Button>().Any(button=>button.Text=="Установить и открыть Edge"),"one setup button");
+    using(var picture=new System.Drawing.Bitmap(setup.Width,setup.Height)){
+     setup.DrawToBitmap(picture,new System.Drawing.Rectangle(0,0,picture.Width,picture.Height));picture.Save("../welcome.png");
+    }
+   }
    Assert(EdgeStart.Valid("Default")&&EdgeStart.Args("Profile 3")=="--profile-directory=\"Profile 3\"","Edge profile shortcut arguments");
    Assert(!new[]{"Guest Profile","System Profile","../Default","Profile 1\" --extra","Profile 1\n","","Default ",null}.Any(EdgeStart.Valid),"reject transient profiles and invalid flags");
    string file="Example.xlsx";Create(file);Links(file);

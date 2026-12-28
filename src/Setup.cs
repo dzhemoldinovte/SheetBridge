@@ -86,36 +86,31 @@ namespace SheetBridge {
    }catch{}
    foreach(string s in new[]{"desktop.json","host.json"})File.Delete(Path.Combine(dest,s));
   }
-  [STAThread]static void Main(){
-   try{
-    Application.EnableVisualStyles();
-    bool installed;
-    using(var key=Registry.CurrentUser.OpenSubKey(Excel)){installed=key!=null;}
-    string intro="SheetBridge 4.6   /   Excel ↔ Google Таблицы\n\nПрограмма настроит надстройку Excel и подключение к Edge, Chrome и Яндекс Браузеру для текущего пользователя. Закройте окно SheetBridge перед обновлением. Открытые книги останутся на месте.\n\nПосле установки откроется приложение. Для первого подключения подтвердите расширение в браузере. Если Excel открыт, перезапустите его после сохранения работы.\n\n"+dest;
-    var answer=MessageBox.Show(intro+(installed?"\n\nДа — обновить. Нет — отключить и удалить регистрацию.":"\n\nУстановить приложение и надстройку?"),"SheetBridge",installed?MessageBoxButtons.YesNoCancel:MessageBoxButtons.OKCancel,MessageBoxIcon.Information);
-    if(answer==DialogResult.Cancel)return;
-    if(Process.GetProcessesByName("EXCEL").Length>0){
-     if(answer==DialogResult.No)throw new Exception("Для удаления надстройки закройте Excel.");
-     dllName="SheetBridge-4.6-"+Guid.NewGuid().ToString("N").Substring(0,12)+".dll";
-    }
-    if(answer==DialogResult.No){
-     if(MessageBox.Show("Отключить надстройку и удалить локальные данные входа? Копии книг и экспорты останутся на диске.","SheetBridge",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-     Remove();
-     MessageBox.Show("Регистрация и локальные данные входа удалены. Удалите расширение в браузере. После закрытия браузера можно удалить файлы программы в "+dest+". Сохраните нужные копии из Backups и Exports.","SheetBridge");
-     return;
-    }
+  static void Configure(){
+    if(Process.GetProcessesByName("EXCEL").Length>0)
+     dllName="SheetBridge-4.7-"+Guid.NewGuid().ToString("N").Substring(0,12)+".dll";
     using(var runtime=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full")){
      if(runtime==null||Convert.ToInt32(runtime.GetValue("Release",0))<378389)throw new Exception("Для SheetBridge нужен .NET Framework 4.5 или новее. Установите доступную для Windows версию через обновления Microsoft.");
     }
     if(Process.GetProcessesByName("SheetBridgeApp").Length>0)throw new Exception("Закройте окно SheetBridge и повторите установку.");
     if(Process.GetProcessesByName("SheetBridgeHost").Length>0)
-     hostName=Path.Combine("Host-4.6-"+Guid.NewGuid().ToString("N").Substring(0,8),"SheetBridgeHost.exe");
+     hostName=Path.Combine("Host-4.7-"+Guid.NewGuid().ToString("N").Substring(0,8),"SheetBridgeHost.exe");
     Install();
-    Process.Start(Path.Combine(dest,"SheetBridgeApp.exe"));
-   }catch(Exception e){
-    string note=e is UnauthorizedAccessException?"Нет прав для записи файлов или регистрации надстройки. Обратитесь к администратору.":e is IOException?"Не удалось обновить файлы. Сохраните работу, закройте Excel и SheetBridge, проверьте свободное место и повторите установку.":"";
-    MessageBox.Show(note+"\n"+e.Message,"SheetBridge",MessageBoxButtons.OK,MessageBoxIcon.Error);
-   }
+  }
+  static void Unregister(){
+   if(Process.GetProcessesByName("EXCEL").Length>0)throw new Exception("Сохраните книги и закройте Excel, затем повторите удаление.");
+   Remove();
+   MessageBox.Show("Регистрация удалена. Удалите расширение в браузере. Сохраните нужные копии из Backups и Exports перед удалением папки "+dest+".","SheetBridge");
+  }
+  [STAThread]static void Main(){
+   try{
+    Application.EnableVisualStyles();
+    bool installed;
+    using(var key=Registry.CurrentUser.OpenSubKey(Excel)){installed=key!=null;}
+    using(var page=new Welcome(Configure,installed?(Action)Unregister:null)){
+     if(page.ShowDialog()==DialogResult.OK)Process.Start(Path.Combine(dest,"SheetBridgeApp.exe"));
+    }
+   }catch(Exception e){MessageBox.Show(e.Message,"SheetBridge",MessageBoxButtons.OK,MessageBoxIcon.Error);}
   }
  }
 }

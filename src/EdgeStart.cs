@@ -25,11 +25,11 @@ namespace SheetBridge {
    if(!Valid(name))throw new ArgumentException("Выберите обычный профиль Edge.");
    return "--profile-directory=\""+name+"\"";
   }
-  static string[] Profiles(){
+  internal static string[] Profiles(){
    if(!Directory.Exists(Root))return new string[0];
    return Directory.EnumerateDirectories(Root).Select(p=>Path.GetFileName(p)).Where(Valid).OrderBy(n=>n).ToArray();
   }
-  static string Binary(){
+  internal static string Binary(){
    foreach(var area in new[]{Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.LocalApplicationData}){
     string dir=Environment.GetFolderPath(area);if(String.IsNullOrEmpty(dir))continue;
     string exe=Path.Combine(dir,@"Microsoft\Edge\Application\msedge.exe");
@@ -46,7 +46,7 @@ namespace SheetBridge {
    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
    return shell.CreateShortcut(path);
   }
-  static string Current(){
+  internal static string Current(){
    string path=StartupFile();
    if(!File.Exists(path))return "";
    dynamic shortcut=Shortcut(path);
@@ -59,7 +59,7 @@ namespace SheetBridge {
   internal static void Remove(){
    if(Current()!="")File.Delete(StartupFile());
   }
-  static void Enable(string profile){
+  internal static void Enable(string profile){
    if(Temporary())throw new Exception("Windows использует временные профили Edge. Проверьте ForceEphemeralProfiles с администратором.");
    if(!Valid(profile)||!Profiles().Contains(profile))throw new Exception("Профиль не найден. Откройте нужный профиль в Edge.");
    Current();

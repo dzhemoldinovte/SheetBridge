@@ -284,7 +284,11 @@ async function request(m) {
   if(['plan','chunk','upload','apply','verify'].includes(m.op))return layoutRequest(m);
   if (m.op === 'list') {
     const tabs = await chrome.tabs.query({});
-    return listForExcel(m,tabs.map(asSheet).filter(Boolean).sort((a,b)=>b.time-a.time));
+    const result=listForExcel(m,tabs.map(asSheet).filter(Boolean).sort((a,b)=>b.time-a.time));
+    const agent=globalThis.navigator;
+    result.browser=agent?.userAgentData?.brands?.some(b=>b.brand==='Microsoft Edge')||/\bEdg\//.test(agent?.userAgent||'')?'edge':'other';
+    result.version=chrome.runtime.getManifest?.().version;
+    return result;
   }
   if(['paste','reserve','fill'].includes(m.op)) {
     const current=await chrome.tabs.get(m.tab), s=asSheet(current);
