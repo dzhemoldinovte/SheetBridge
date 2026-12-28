@@ -1,0 +1,36 @@
+name: Verify SheetBridge 4.7 for Chrome
+on:
+  push:
+    branches: [build/chrome-store-4.7]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and test both Native Messaging origins
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\src\Build.ps1
+          if ($LASTEXITCODE) {throw 'Build failed'}
+          $setup = [Reflection.Assembly]::LoadFile((Resolve-Path .\downloads\SheetBridge-4.7.exe).Path)
+          $setup.GetType('SheetBridge.Setup').GetMethod('Configure', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null,$null)
+          $key = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\ru.sheetbridge.tabs'
+          $manifest = (Get-Item $key).GetValue('')
+          $hostInfo = Get-Content -Raw -Encoding UTF8 $manifest | ConvertFrom-Json
+          $expected = @('chrome-extension://chglokfhkiidobflnkpdlfifhkelnnbp/','chrome-extension://ecaephddkegacaopdbigenpkpbcnegec/')
+          if ($hostInfo.name -ne 'ru.sheetbridge.tabs' -or $hostInfo.type -ne 'stdio' -or (Compare-Object $expected $hostInfo.allowed_origins -CaseSensitive)) {throw 'Incorrect host configuration'}
+          if ((Get-FileHash $hostInfo.path).Hash -ne (Get-FileHash .\SheetBridgeHost.exe).Hash) {throw 'Installed host differs from tested host'}
+          Write-Host "Verified Chrome registration and installed host for $($hostInfo.allowed_origins)"
+          Get-FileHash .\downloads\SheetBridge-4.7.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SheetBridge-4.7-Windows
+          path: downloads/SheetBridge-4.7.exe
+          if-no-files-found: error
+          retention-days: 7
