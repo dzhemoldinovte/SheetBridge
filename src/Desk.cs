@@ -11,8 +11,8 @@ namespace SheetBridge {
  internal static class Desktop {
   [STAThread] public static void Main(string[] args){
    Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-   using(var main=new Desk(null,null,args.Length>0?args[0]:null)){
-    using(var live=new LiveExcel(s=>main.Text="SheetBridge 4   •   "+s)){
+   using(var main=new TransferWindow(null,args.Length>0?args[0]:null)){
+    using(var live=new LiveExcel(s=>main.Text="SheetBridge 4.5   •   "+s)){
      main.FormClosing+=(a,b)=>{if(live.Busy)b.Cancel=true;};
      Application.Run(main);
     }
@@ -44,16 +44,16 @@ namespace SheetBridge {
    b.FlatAppearance.BorderColor=border;return b;
   }
   internal Desk(object x,object s,string start=null){
-   excel=x;sheet=s;inside=s!=null;initial=start;Text="SheetBridge 4   •   Excel → Google Таблицы";
+   excel=x;sheet=s;inside=s!=null;initial=start;Text="SheetBridge 4.5   •   Excel → Google Таблицы";
    AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;BackColor=Color.White;ForeColor=ink;
    Font=new Font("Segoe UI",10);ClientSize=new Size(734,625);FormBorderStyle=FormBorderStyle.FixedSingle;
    StartPosition=inside?FormStartPosition.CenterParent:FormStartPosition.CenterScreen;
    MaximizeBox=false;MinimizeBox=!inside;AllowDrop=!inside;
    try{Icon=Icon.ExtractAssociatedIcon(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),"SheetBridgeApp.exe"));}catch{}
-   head=L(24,16,480,37,"Перенести лист",19,true);
+   head=L(24,16,480,37,"Только значения",19,true);
    var help=B(569,19,140,"Как подключить");
    help.Click+=(a,b)=>{try{Process.Start(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),"Guide.html"));}catch(Exception e){MessageBox.Show(e.Message);}};
-   L(26,60,650,24,"В Excel нажмите правой кнопкой на ярлык листа и выберите таблицу в меню.",10).ForeColor=muted;
+   L(26,60,650,24,"Для формул и полного оформления используйте основное окно SheetBridge.",10).ForeColor=muted;
    L(25,99,350,27,"1    Откуда",12,true).ForeColor=green;
    L(384,99,310,27,"2    Куда",12,true).ForeColor=green;
    choose=B(25,134,144,"Открыть файл");
@@ -69,10 +69,10 @@ namespace SheetBridge {
    preview.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(230,241,237);preview.ColumnHeadersDefaultCellStyle.ForeColor=green;
    styled=Add(new CheckBox{Checked=true},25,413,306,30,"Сохранить базовое оформление");
    move=Add(new CheckBox(),339,413,380,30,"После проверки предложить удаление в Excel");
-   warning=L(25,445,684,46,"Передаются значения. Оригинал остаётся в книге. Для переноса формул откройте лист в Excel и выберите «Импорт XLSX».",9);warning.ForeColor=muted;
+   warning=L(25,445,684,46,"Передаются значения. Оригинал остаётся в книге. Для формул вернитесь в основное окно.",9);warning.ForeColor=muted;
    status=L(25,497,684,50,"Откройте файл или выберите активный лист Excel.",10,true);status.ForeColor=green;
    legacy=B(25,558,147,"Импорт XLSX",43);copy=B(182,558,184,"В буфер обмена",43);
-   submit=B(383,558,326,"Перенести в Google Таблицы",43);submit.ForeColor=Color.White;submit.Font=new Font(Font,FontStyle.Bold);submit.BackColor=green;submit.FlatAppearance.BorderSize=0;
+   submit=B(383,558,326,"Отправить только значения",43);submit.ForeColor=Color.White;submit.Font=new Font(Font,FontStyle.Bold);submit.BackColor=green;submit.FlatAppearance.BorderSize=0;
    submit.FlatAppearance.MouseOverBackColor=Color.FromArgb(0,91,70);submit.FlatAppearance.MouseDownBackColor=ink;
    var tip=new ToolTip{AutoPopDelay=10000,InitialDelay=300};
    tip.SetToolTip(legacy,"Для открытого листа Excel. Экспорт одного листа в XLSX и дополнительные способы переноса.");
@@ -117,7 +117,7 @@ namespace SheetBridge {
     connection.Text=t.Length>0?"Найдено таблиц  ·  "+t.Length:"Нет доступных таблиц";
     if(t.Length==0)State(Wire.Status+". В Яндекс Браузере проверьте SheetBridge в browser://extensions и откройте нужную вкладку.",true);
     else if(t.All(a=>a.Manual))State(Wire.Status+". Таблица видна по заголовку окна. Доступна ручная вставка в A1 через Ctrl+V.",true);
-    else State(packet==null?"Выберите файл Excel или перетащите его в это окно.":"Проверьте выбранную вкладку и нажмите «Перенести».");
+    else State(packet==null?"Выберите файл Excel или перетащите его в это окно.":"Проверьте выбранную вкладку и нажмите «Отправить только значения».");
    }catch(Exception e){State(e.Message,true);}finally{SetBusy(false);}
   }
   async Task LoadFile(string path){
@@ -162,7 +162,7 @@ namespace SheetBridge {
    for(int c=1;c<=w;c++){preview.Columns.Add("C"+c,Workbook.Column(c));preview.Columns[c-1].SortMode=DataGridViewColumnSortMode.NotSortable;}
    for(int r=0;r<h;r++){var a=new object[w];for(int c=0;c<w;c++)a[c]=p.sample[r,c];preview.Rows.Add(a);}
    preview.ClearSelection();
-   warning.Text=(p.hidden?"Включены скрытые строки или столбцы. ":"")+"Передаются значения, включая результаты формул. Для самих формул используйте «Импорт XLSX» из Excel.";
+   warning.Text=(p.hidden?"Включены скрытые строки или столбцы. ":"")+"Передаются значения, включая результаты формул. Для формул вернитесь в основное окно.";
    State(targets.SelectedIndex<0?"Подключите расширение или скопируйте данные в буфер.":"Лист готов. Проверьте название выбранной Google Таблицы.");
   }
   static bool Confirm(IWin32Window owner,string text){return MessageBox.Show(owner,text,"SheetBridge",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;}

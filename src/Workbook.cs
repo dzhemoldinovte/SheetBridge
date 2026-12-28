@@ -56,10 +56,13 @@ namespace SheetBridge {
    if(e==null||e.Length>48000000)throw new Exception("Повреждённая или слишком большая часть XLSX. Откройте книгу в Excel и выберите нужный лист.");
    using(var stream=e.Open())using(var xml=XmlReader.Create(stream,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=48000000}))return XDocument.Load(xml);
   }
-  internal static ZipArchive Open(string file){return new ZipArchive(new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete),ZipArchiveMode.Read,false);}
+  internal static ZipArchive Open(string file){var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+   try{return new ZipArchive(input,ZipArchiveMode.Read,false);}catch{input.Dispose();throw;}}
   internal static Page[] Pages(string file){
    using(var z=Open(file)){
     var book=Read(z,"xl/workbook.xml");XNamespace ns=book.Root.Name.Namespace;
+    if(ns.NamespaceName!="http://schemas.openxmlformats.org/spreadsheetml/2006/main")
+     throw new Exception("Сохраните копию как «Книга Excel (*.xlsx)» без строгого режима Open XML.");
     var links=Read(z,"xl/_rels/workbook.xml.rels").Root.Elements().Where(x=>Attr(x,"Type").EndsWith("/worksheet")&&Attr(x,"TargetMode")!="External").ToDictionary(x=>Attr(x,"Id"),x=>Attr(x,"Target"));
     var result=new List<Page>();
     foreach(var sheet in book.Descendants(ns+"sheet")){
@@ -69,6 +72,7 @@ namespace SheetBridge {
      if(path.StartsWith("worksheets/"))path="xl/"+path;
      if(path.StartsWith("xl/worksheets/")&&!path.Contains("..")&&z.GetEntry(path)!=null)result.Add(new Page{name=Attr(sheet,"name"),part=path});
     }
+    if(result.Any(p=>String.IsNullOrWhiteSpace(p.name))||result.GroupBy(p=>p.name,StringComparer.OrdinalIgnoreCase).Any(g=>g.Count()>1))throw new InvalidDataException();
     if(result.Count==0)throw new Exception("В файле нет видимых обычных листов.");return result.ToArray();
    }
   }

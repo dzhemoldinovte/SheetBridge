@@ -88,6 +88,11 @@ namespace SheetBridge {
     clearStatusAt=seconds==0?DateTime.MaxValue:DateTime.UtcNow.AddSeconds(seconds);
    }catch{}
   }
+  internal void Problem(string message){
+   ShowStatus(message,35);
+   try{MessageBox.Show(new Window((int)((dynamic)excel).Hwnd),message,"SheetBridge",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+   catch{MessageBox.Show(message,"SheetBridge");}
+  }
   internal void ClearStatus(){
    if(ownStatus==null)return;
    try{
@@ -124,12 +129,12 @@ namespace SheetBridge {
    if(timer.Enabled||disposed)return;
    timer.Tick+=Tick;timer.Start();Tick(null,null);
   }
-  internal static bool Present(object app){
+  internal static bool Present(object app,bool installedOnly=false){
    dynamic controls=((dynamic)app).CommandBars["Ply"].Controls;
    int count=(int)controls.Count;
    for(int i=1;i<=count;i++){
     string tag=Convert.ToString(controls[i].Tag);
-    if(tag==Prefix+"native.copy"||tag==Prefix+"app.copy")return true;
+    if(tag==Prefix+"native.copy"||(!installedOnly&&tag==Prefix+"app.copy"))return true;
    }
    return false;
   }
@@ -169,7 +174,7 @@ namespace SheetBridge {
    }catch(Exception e){LastError=e.Message;signature=null;due=DateTime.UtcNow.AddSeconds(3);}
   }
   internal void RequestRefresh(){
-   due=DateTime.MinValue;
+   signature=null;due=DateTime.MinValue;
   }
   void AddButton(object parent,string caption,Action action,bool group,string tag){
    dynamic b=((dynamic)parent).Controls.Add(1,Type.Missing,Type.Missing,Type.Missing,true);
@@ -179,7 +184,21 @@ namespace SheetBridge {
    if(b is TestControl){((TestControl)b).Fire=action;return;}
 #endif
    hooks.Add(new MenuSink((object)b,delegate{
-    if(!busy&&!disposed&&queued==null)queued=action;
+    if(disposed)return;
+    if(busy||queued!=null){ShowStatus("Уже идёт перенос. Дождитесь его завершения.",8);return;}
+    if(tag.StartsWith("copy_")||tag.StartsWith("move_")||tag.StartsWith("import_")){
+     try{
+      object original=((dynamic)excel).ActiveWorkbook;
+      string[] selected=tag.StartsWith("import_")?null:Group(excel);
+      queued=delegate{
+       try{
+        if(!Object.ReferenceEquals(original,(object)((dynamic)excel).ActiveWorkbook)||selected!=null&&!selected.SequenceEqual(Group(excel)))
+         throw new Exception("С момента нажатия изменилась книга или выделение. Повторите выбор.");
+        action();
+       }catch(Exception e){Problem(TransferWindow.Friendly(e));}
+      };
+     }catch(Exception e){string reason=TransferWindow.Friendly(e);queued=()=>Problem(reason);}
+    }else queued=action;
    }));
   }
   internal void Rebuild(Tab[] items){
@@ -255,24 +274,19 @@ namespace SheetBridge {
    return menu.ToString(SaveOptions.DisableFormatting);
   }
   internal void RibbonAction(string key){
+   if(busy||queued!=null){ShowStatus("Дождитесь окончания переноса.",10);return;}
    if(key=="SBExport"){ShowExport();return;}
    if(key=="SBReload"){RequestRefresh();return;}
-   TargetAction a;if(!ribbon.TryGetValue(key,out a))return;
+   TargetAction a;if(!ribbon.TryGetValue(key,out a)){Problem("Обновите список таблиц.");return;}
    if(!current.Any(t=>TargetAction.Matches(a.Tab,t))&&!a.Tab.Manual){
     var same=current.SingleOrDefault(t=>!t.Manual&&t.tab==a.Tab.tab&&t.book==a.Tab.book&&t.title==a.Tab.title);
     if(same!=null)a=new TargetAction{Tab=same,Move=a.Move,Import=a.Import};
    }
    if(a.Import)Receive(a.Tab,null);else Run(a);
   }
-  static object Selected(object host){
-   dynamic x=host;
-   if(x.ActiveWorkbook==null||x.ActiveWindow==null||x.ActiveSheet==null||x.ActiveWindow.SelectedSheets.Count!=1||(int)x.ActiveSheet.Type!=-4167)
-    throw new Exception("Выберите один обычный лист в Excel.");
-   return (object)x.ActiveSheet;
-  }
   internal void OpenOptions(){
    if(busy||disposed)return;busy=true;
-   try{using(var dialog=new Desk(excel,Selected(excel)))dialog.ShowDialog(new Window((int)((dynamic)excel).Hwnd));}
+   try{using(var dialog=new TransferWindow(excel,null))dialog.ShowDialog(new Window((int)((dynamic)excel).Hwnd));}
    catch(Exception ex){MessageBox.Show(ex.Message,"SheetBridge");}finally{busy=false;}
   }
   static bool Confirm(IWin32Window owner,string text){
@@ -318,9 +332,9 @@ namespace SheetBridge {
     if(!Object.ReferenceEquals(attached,app)){Release();attached=app;}
     bool connected=false;
     try{connected=(bool)((dynamic)app).COMAddIns.Item("SheetBridge.Connect").Connect;}catch{}
-    if(connected){if(menu!=null){menu.Dispose();menu=null;}status("Excel  •  надстройка подключена");return;}
+    if(connected&&ExcelMenu.Present(app,true)){if(menu!=null){menu.Dispose();menu=null;}status("Excel  •  надстройка подключена");return;}
     if(menu==null){
-     if(ExcelMenu.Present(app)){status("Excel  •  надстройка подключена");return;}
+     if(ExcelMenu.Present(app)){status("Excel  •  найдено меню");return;}
      menu=new ExcelMenu(app,false);menu.Start();
     }
     status(menu.Mounted?"Excel  •  меню подключено":"Excel  •  подключение меню");

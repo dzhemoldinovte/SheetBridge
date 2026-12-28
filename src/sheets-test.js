@@ -64,3 +64,38 @@ async function pickerTest(mode){
  assert(now>=14000&&now<35000);console.log('OK picker '+mode+', uploads '+uploads);
 }
 (async()=>{for(const mode of ['slow','timeout','changed'])await pickerTest(mode)})();
+
+// Exercise the actual apply/verify guards, including ambiguous "Replace" states.
+async function importTest(mode){
+ let clock=0,clicks=0,names=['Base'];
+ const el=(text,click)=>({innerText:text,textContent:text,getClientRects:()=>[1],
+   getBoundingClientRect:()=>({left:0,top:0,width:20,height:10}),contains:()=>false,closest:()=>null,
+   dispatchEvent:e=>{if(e.type==='click'&&click)click()},isConnected:true});
+ const choice=el(mode==='replace'?'Заменить таблицу':'Вставить новые листы');
+ const submit=el('Импортировать данные',()=>clicks++);
+ if(mode==='blocked')submit.disabled=true;
+ const modal=el('Импортировать SheetBridge-demo.xlsx');
+ modal.querySelectorAll=s=>s.includes('goog-select')?(mode==='conflict'?[choice,el('Replace spreadsheet')]:[choice]):
+   s.includes('jfk-button')?[submit]:s.includes('aria-checked')?[]:[choice];
+ let show=true;
+ const document={visibilityState:'visible',hasFocus:()=>mode!=='blur',
+   querySelectorAll:s=>s.includes('docs-sheet-tab')?names.map(n=>el(n)):s.includes('modal-dialog')&&show?[modal]:[]};
+ const ctx=vm.createContext({document,window:{},location:{origin:'https://docs.google.com',pathname:'/spreadsheets/d/demo/edit'},
+  getComputedStyle:()=>({visibility:'visible'}),Date:{now:()=>clock},setTimeout:(fn,ms)=>{clock+=ms;fn()},
+  MouseEvent:class{constructor(type){this.type=type}}});
+ vm.runInContext(source.slice(source.indexOf('async function sheetDialog('),source.indexOf('async function uploadPicker(')),ctx);
+ const data={original:['Base'],names:['A','B'],filename:'SheetBridge-demo.xlsx'};
+ if(mode==='changed')names.push('Other');
+ if(mode==='file')data.filename='wrong.xlsx';
+ const result=await ctx.sheetDialog('demo','apply',data);
+ assert.equal(!!result.ok,mode==='ok',mode);
+ assert.equal(clicks,mode==='ok'?1:0,mode);
+ if(mode==='ok'){
+   show=false;
+   for(const [tabs,ok] of [[['Base','A'],false],[['A','B'],false],[['Base','A','B','Other'],false],[['Base','A','B'],true]]){
+    names=tabs;assert.equal(!!(await ctx.sheetDialog('demo','verify',data)).ok,ok);
+   }
+ }
+ console.log('OK import guard '+mode+' / '+clicks);
+}
+(async()=>{for(const scenario of ['ok','replace','conflict','blur','blocked','changed','file'])await importTest(scenario)})();

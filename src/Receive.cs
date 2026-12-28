@@ -48,7 +48,7 @@ namespace SheetBridge {
     case "changed":throw new Exception("Таблица изменилась. Выберите её заново.");
     case "size":throw new Exception("Экспорт Google больше 64 МБ.");
     case "access":case "export-403":throw new Exception("Проверьте доступ к скачиванию XLSX в Google.");
-    default:throw new Exception("Не удалось получить XLSX из Google ("+(r.error??"нет ответа")+"). Проверьте доступ и расширение 4.4.");
+    default:throw new Exception("Не удалось получить XLSX из Google ("+(r.error??"нет ответа")+"). Проверьте доступ и расширение SheetBridge.");
    }
   }
   internal void Fetch(){
@@ -168,11 +168,11 @@ namespace SheetBridge {
       task.GetAwaiter().GetResult();
       ShowStatus("Добавляю листы в Excel…");
       ShowStatus(batch.Insert(excel,original),9);
-     }catch(Exception e){ShowStatus("Проверьте перенос из Google. "+e.Message,35);}
+     }catch(Exception e){Problem("Проверьте перенос из Google. "+e.Message);}
      finally{batch.Dispose();busy=false;RequestRefresh();}
     };
     task.ContinueWith(t=>{if(disposed)batch.Dispose();});
-   }catch(Exception e){busy=false;ShowStatus(e.Message,25);}
+   }catch(Exception e){busy=false;Problem(e.Message);}
   }
  }
 }

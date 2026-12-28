@@ -81,7 +81,7 @@ namespace SheetBridge {
     using(var incoming=System.Threading.EventWaitHandle.OpenExisting(name+"_in"))
     using(var outgoing=System.Threading.EventWaitHandle.OpenExisting(name+"_out"))
     using(var gate=new System.Threading.Mutex(false,name+"_lock")){
-     try{if(!gate.WaitOne(900))return new Reply();}catch(System.Threading.AbandonedMutexException){}
+     try{if(!gate.WaitOne(op=="list"?900:5500))return new Reply{error="busy"};}catch(System.Threading.AbandonedMutexException){}
      try{
       string nonce=Guid.NewGuid().ToString("N");outgoing.Reset();
       Put(map,Json(new{op,nonce,tab=t.tab,book=t.book,newGid=gid,marker=marker,name=nameToUse,expectedTitle=t.title}));incoming.Set();

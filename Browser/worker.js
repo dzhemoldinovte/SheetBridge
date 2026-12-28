@@ -16,9 +16,12 @@ async function layoutRequest(m){
   const call=async(func,args=[],extra={})=>(await chrome.scripting.executeScript({target:{tabId:m.tab,...extra},func,args}))[0]?.result;
   const ui=(phase,plan={})=>call(sheetDialog,[m.book,phase,plan]);
   if(m.op==='plan'){
+    if(transfers.has(m.marker))return {error:'session'};
+    if(current.discarded){await chrome.tabs.update(m.tab,{active:true});return {error:'sleep'};}
     await chrome.tabs.update(m.tab,{active:true});await chrome.windows.update(current.windowId,{focused:true});
     const result=await ui('plan');
     if(!result?.ok)return result||{error:'layout'};
+    if(!Array.isArray(result.names)||!result.names.length||new Set(result.names).size!==result.names.length)return {error:'layout'};
     const item={book:m.book,tab:m.tab,original:result.names,filename:'SheetBridge-'+m.marker.slice(0,12)+'.xlsx',parts:[],step:'read'};
     transfers.set(m.marker,item);
     setTimeout(()=>transfers.delete(m.marker),600000);
@@ -32,6 +35,7 @@ async function layoutRequest(m){
   }
   if(m.op==='upload'&&t.step==='read'&&t.parts.length&&t.parts.length===Number(m.newGid)){
     t.step='picker';t.names=JSON.parse(m.name);
+    if(!Array.isArray(t.names)||!t.names.length||t.names.some(n=>typeof n!=='string'||!n.trim()||t.original.includes(n))||new Set(t.names).size!==t.names.length)return {error:'changed'};
     const opened=await ui('open',{original:t.original,names:t.names});
     if(!opened?.ok)return opened||{error:'menu'};
     let frame,problem='picker';
@@ -105,7 +109,8 @@ async function sheetDialog(book,phase,plan){
     if(!add||add.disabled||add.getAttribute('aria-disabled')==='true'||/disabled/.test(add.className))return {error:'access'};
     return {ok:true,names};
   }
-  if(!same())return {error:'changed'};
+  if(!same())return {error:'changed'}; 
+  if(phase!=='safe'&&phase!=='open'&&phase!=='apply')return {error:'phase'};
   if(phase==='safe')return {ok:true};
   if(phase==='open'){
     if(dialogs().length)return {error:'dialog'};
@@ -123,6 +128,7 @@ async function sheetDialog(book,phase,plan){
   let target=pick(insert,dialog);
   const selector='[role=listbox],[role=combobox],.goog-select,.goog-menu-button,select';
   const drop=all(selector,dialog).find(el=>origin.test(text(el))||insert.test(text(el)))||pick(origin,dialog);
+  const replacing=()=>all(selector+', [aria-checked=true],input:checked,[aria-selected=true]',dialog).some(el=>origin.test(text(el))||origin.test(text(el.parentElement)));
   let selected=()=>all(selector,dialog).some(el=>insert.test(text(el)))||
     all('[aria-checked=true],input:checked,[aria-selected=true]',dialog).some(el=>insert.test(text(el))||insert.test(text(el.parentElement)));
   if(!selected()){
@@ -131,9 +137,9 @@ async function sheetDialog(book,phase,plan){
     tap(target);await wait(450);
   }
   if(!selected()&&drop&&drop.isConnected&&shown(drop)&&insert.test(text(drop)))selected=()=>insert.test(text(drop));
-  if(!selected()||!same()||!live()||!shown(dialog)||!text(dialog).includes(plan.filename))return {error:'insert-check'};
+  if(replacing()||!selected()||!same()||!live()||!shown(dialog)||!text(dialog).includes(plan.filename))return {error:'insert-check'};
   const button=pick(submit,dialog,'button,[role=button],.goog-button,.jfk-button');
-  if(!button||!selected()||!tap(button))return {error:'import-button'};
+  if(!button||replacing()||!selected()||!same()||!tap(button))return {error:'import-button'};
   return {ok:true};
 }
 async function uploadPicker(name,parts){
@@ -151,6 +157,7 @@ async function uploadPicker(name,parts){
     return {error:'upload-tab'};
   }
   if(!name)return {ready:true};
+  if(!Array.isArray(parts)||!parts.length||parts.length>128)return {error:"chunk"};
   const data=new DataTransfer();
   data.items.add(new File(parts.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))),name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   const inputs=Array.from(document.querySelectorAll('input[type=file]')).filter(n=>!n.disabled);
@@ -158,7 +165,8 @@ async function uploadPicker(name,parts){
     const input=inputs[0];input.files=data.files;
     input.dispatchEvent(new Event('input',{bubbles:true}));
     input.dispatchEvent(new Event('change',{bubbles:true}));
-  }else{
+  }else if(inputs.length>1)return {error:"picker-count"};
+  else{
     for(const type of ['dragenter','dragover','drop'])browse.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data}));
   }
   return {ok:true};

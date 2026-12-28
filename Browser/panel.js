@@ -27,12 +27,12 @@ async function init(){
   }
   el('form').hidden=false;books(info.books);
   el('list').onchange=el('book').onchange=refresh;
-  setInterval(async()=>{if(!done)books((await send({op:'books'})).books)},1800);
+  setInterval(async()=>{if(!done)try{const r=await send({op:'books'});if(!done)books(r.books||[])}catch{books([]);el('error').textContent='Нет связи. Откройте расширение заново.'}},1800);
 }
 el('copy').onclick=async()=>{
   if(done)return;
   done=true;el('copy').disabled=true;
-  const r=await send({op:'copy',book:info.book,tab:info.tab,title:info.title,names:selected(),id:el('book').value});
+  let r;try{r=await send({op:'copy',book:info.book,tab:info.tab,title:info.title,names:selected(),id:el('book').value});}catch{el('error').textContent='Проверьте Excel перед повтором. Ответ от расширения не получен.';return}
   if(r.ok){window.close();return}
   done=false;el('error').textContent=r.error;refresh();
 };

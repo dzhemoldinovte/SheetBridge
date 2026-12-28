@@ -35,6 +35,7 @@ namespace SheetBridge {
      zip.GetEntry("xl/worksheets/sheet2.xml").Delete();
      Write(zip,"xl/worksheets/sheet2.xml","<worksheet xmlns='"+ns+"'><sheetViews><sheetView workbookViewId='0' zoomScale='160'/></sheetViews><cols><col min='1' max='1' width='36' customWidth='1'/><col min='2' max='2' width='22' customWidth='1'/><col min='3' max='3' width='24' customWidth='1' hidden='1'/></cols><sheetData><row r='1' ht='24' customHeight='1'><c r='A1' t='inlineStr' s='1'><is><t>Проверка связей</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>Сделки первого проекта</t></is></c><c r='B2'><f>'Продажи'!$B$2</f><v>35</v></c></row><row r='3'><c r='A3' t='inlineStr'><is><t>Сумма по двум проектам</t></is></c><c r='B3'><f>SUM(Продажи!B2:B3)</f><v>100</v></c></row><row r='4'><c r='A4' t='inlineStr'><is><t>Доля первого проекта</t></is></c><c r='B4' s='2'><f>B2/B3</f><v>0.35</v></c></row><row r='5' outlineLevel='1'><c r='A5' t='inlineStr'><is><t>Проверка суммы</t></is></c><c r='B5'><f>Продажи!B2+Продажи!B3</f><v>100</v></c></row><row r='6' hidden='1'><c r='A6' t='inlineStr'><is><t>Скрытая строка</t></is></c><c r='B6'><f>Продажи!B3</f><v>65</v></c></row></sheetData><mergeCells count='1'><mergeCell ref='A1:B1'/></mergeCells></worksheet>");
     }
+    CheckTransfer(path);
     var all=Workbook.Pages(path);var one=all.Skip(1).ToArray();
     var map=Batch.BuildMap(one,all,new[]{"Продажи","Сводка"});
     Assert(map["Сводка"]=="Сводка (2)"&&map["ПРОДАЖИ"]=="Продажи","reuse existing tab and rename incoming report");
@@ -63,6 +64,67 @@ namespace SheetBridge {
     Assert(calc("\"Продажи!B2\"").Contains("\"Продажи!B2\""),"reference-like string stays literal");
     if(Environment.GetEnvironmentVariable("SHEETBRIDGE_DEMO")=="1")File.Copy(path,"Link-Test.xlsx",false);
    }finally{File.Delete(export);File.Delete(path);}
+  }
+  static void CheckTransfer(string path){
+   var saved=Wire.Home;
+   var bytes=File.ReadAllBytes(path);
+   Wire.Home=Path.Combine(Path.GetTempPath(),"Тест Дашборд "+Guid.NewGuid().ToString("N"));
+   Directory.CreateDirectory(Wire.Home);
+   try{
+    var sample=Path.Combine(Wire.Home,"Свод 2027.xlsm");
+    File.Copy(path,sample);
+    var info=new FileInfo(sample);
+    string copy=TransferWindow.CopyFile(sample,info.LastWriteTimeUtc,info.Length);
+    try{Assert(bytes.SequenceEqual(File.ReadAllBytes(copy)),"Cyrillic path and snapshot");}finally{File.Delete(copy);}
+    bool rejected=false;
+    try{TransferWindow.CopyFile(sample,info.LastWriteTimeUtc,info.Length+1);}catch{rejected=true;}
+    Assert(rejected,"changed source rejected");
+    using(var window=new TransferWindow(null,"::test::")){
+     window.Opacity=0;window.ShowInTaskbar=false;window.Show();window.Open(sample);
+     var list=window.Controls.OfType<System.Windows.Forms.CheckedListBox>().Single();
+     Assert(list.Items.Count==2&&list.CheckedItems.Count==1,"desktop reads worksheets without Excel");
+     window.Controls.OfType<System.Windows.Forms.Button>().First(b=>b.Text=="Выбрать все").PerformClick();
+     Assert(list.CheckedItems.Count==2,"desktop multiselect");
+     using(var bmp=new System.Drawing.Bitmap(window.Width,window.Height)){
+      window.DrawToBitmap(bmp,new System.Drawing.Rectangle(0,0,bmp.Width,bmp.Height));bmp.Save("../transfer.png");
+     }
+     window.Open("example.xls");Assert(list.Items.Count==0,"legacy input clears prior selection");
+     string broken=sample+".xlsx";File.WriteAllText(broken,"broken");window.Open(broken);
+     File.Delete(broken);Assert(list.Items.Count==0,"bad file handled and released");
+    }
+    File.Delete(sample);
+    foreach(var fail in new[]{"ok","manual","plan","chunk","upload","apply","verify","empty"}){
+     var batch=new Batch(path,new[]{"Продажи","Сводка"},new Tab{window=fail=="manual"?1:0});
+     int calls=0,applied=0;
+     using(var data=new MemoryStream()){
+      batch.simulate=(op,payload,details)=>{
+       calls++;if(op=="apply")applied++;
+       if(op==fail)return new Reply{error="changed"};
+       if(op=="plan")return new Reply{ok=true,names=fail=="empty"?new string[0]:new[]{"Продажи"}};
+       if(op=="chunk"){var part=Convert.FromBase64String(payload);data.Write(part,0,part.Length);}
+       if(op=="upload"){
+        Assert(data.ToArray().SequenceEqual(File.ReadAllBytes(batch.largeFile)),"chunk content");
+        Assert(Wire.Read<string[]>(payload).SequenceEqual(new[]{"Продажи (2)","Сводка"}),"upload order");
+       }
+       return new Reply{ok=true};
+      };
+      batch.Send();
+      bool ok=fail=="ok";
+      Assert(batch.verified==ok&&batch.large!=ok&&File.Exists(batch.largeFile)!=ok&&applied==(ok||fail=="apply"||fail=="verify"?1:0)&&
+        (fail!="manual"||calls==0)&&batch.stats[1].linked==4,"transfer "+fail+" and no duplicate apply");
+      if(!ok){Assert(Workbook.Pages(batch.largeFile).Length==2,"usable fallback XLSX");File.Delete(batch.largeFile);}
+      else Assert(batch.Unchanged(path),"unchanged before removal");
+     }
+    }
+    Assert(bytes.SequenceEqual(File.ReadAllBytes(path)),"no changes in original");
+    foreach(var selection in new[]{new[]{"Сводка","Сводка"},new[]{"Отсутствует"},new string[0]}){
+     bool refused=false;try{new Batch(path,selection,new Tab());}catch{refused=true;}Assert(refused,"invalid sheet selection blocked");
+    }
+   }finally{
+    var dir=Wire.Home;Wire.Home=saved;
+    if(Directory.Exists(Path.Combine(dir,"Exports")))Directory.Delete(Path.Combine(dir,"Exports"));
+    Directory.Delete(dir);
+   }
   }
   internal static void Run(){
    string file="Example.xlsx";Create(file);Links(file);
