@@ -31,8 +31,10 @@ namespace SheetBridge {
   // Populate only from this project's verified Microsoft Partner Center listing.
   // Never take an extension ID from a webpage, CLI or an inbound message.
   internal const string EdgeStoreId="";
+  // Verified Chrome Web Store listing for SheetBridge for Excel.
+  internal const string ChromeStoreId="ecaephddkegacaopdbigenpkpbcnegec";
   internal static string[] Origins(){
-   return new[]{Id,EdgeStoreId}.Where(id=>Regex.IsMatch(id,@"\A[a-p]{32}\z")).Distinct()
+   return new[]{Id,EdgeStoreId,ChromeStoreId}.Where(id=>Regex.IsMatch(id,@"\A[a-p]{32}\z")).Distinct()
     .Select(id=>"chrome-extension://"+id+"/").ToArray();
   }
   internal static string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SheetBridge");

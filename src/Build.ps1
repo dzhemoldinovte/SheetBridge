@@ -23,6 +23,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
  if ($LASTEXITCODE) {throw 'Sheets test'}
  node src/browser-test.js
  if ($LASTEXITCODE) {throw 'Integration test'}
+ node src/browser-test.js --chrome-store
+ if ($LASTEXITCODE) {throw 'Chrome Web Store host integration test'}
 }
 
 $payload=@("SheetBridge.dll","SheetBridgeApp.exe","SheetBridgeHost.exe","Guide.html","Browser\manifest.json","Browser\worker.js","Browser\panel.html","Browser\panel.js","Example.xlsx")
