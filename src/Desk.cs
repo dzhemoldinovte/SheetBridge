@@ -12,7 +12,7 @@ namespace SheetBridge {
   [STAThread] public static void Main(string[] args){
    Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
    using(var main=new TransferWindow(null,args.Length>0?args[0]:null)){
-    using(var live=new LiveExcel(s=>main.Text="SheetBridge 4.7   •   "+s)){
+    using(var live=new LiveExcel(s=>main.Text="SheetBridge 4.7.1   •   "+s)){
      main.FormClosing+=(a,b)=>{if(live.Busy)b.Cancel=true;};
      Application.Run(main);
     }
@@ -44,7 +44,7 @@ namespace SheetBridge {
    b.FlatAppearance.BorderColor=border;return b;
   }
   internal Desk(object x,object s,string start=null){
-   excel=x;sheet=s;inside=s!=null;initial=start;Text="SheetBridge 4.7   •   Excel → Google Таблицы";
+   excel=x;sheet=s;inside=s!=null;initial=start;Text="SheetBridge 4.7.1   •   Excel → Google Таблицы";
    AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;BackColor=Color.White;ForeColor=ink;
    Font=new Font("Segoe UI",10);ClientSize=new Size(734,625);FormBorderStyle=FormBorderStyle.FixedSingle;
    StartPosition=inside?FormStartPosition.CenterParent:FormStartPosition.CenterScreen;

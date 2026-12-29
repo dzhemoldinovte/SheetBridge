@@ -15,6 +15,7 @@ namespace SheetBridge {
   readonly Label heading,hint,steps,status;
   readonly Button primary,open,remove,alternate;
   readonly Timer poll=new Timer{Interval=2300};
+  int checks;
   bool ready,checking,edge=true,connected,temporary;
   string saved="";
   string folder=Path.Combine(Wire.Home,"Browser");
@@ -35,12 +36,12 @@ namespace SheetBridge {
   }
   internal Welcome(Action install,Action uninstall){
    update=uninstall!=null;setup=install;ready=setup==null;
-   Text="SheetBridge 4.7   •   Настройка";
+   Text="SheetBridge 4.7.1   •   Настройка";
    AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
    BackColor=Color.White;ForeColor=Color.FromArgb(22,51,55);Font=new Font("Segoe UI",10);
    ClientSize=new Size(604,498);StartPosition=FormStartPosition.CenterScreen;
    FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;
-   L(25,18,280,24,"SHEETBRIDGE    /    4.7",10,true).ForeColor=green;
+   L(25,18,280,24,"SHEETBRIDGE    /    4.7.1",10,true).ForeColor=green;
    remove=B(401,12,177,30,"Удалить регистрацию",()=>{
     if(uninstall!=null&&MessageBox.Show(this,"Удалить регистрацию SheetBridge и локальные данные входа? Копии книг останутся на диске.","SheetBridge",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
      uninstall();DialogResult=DialogResult.Cancel;
@@ -56,7 +57,7 @@ namespace SheetBridge {
    status=L(25,327,552,68,"");status.ForeColor=green;
    primary=B(26,398,552,45,"",Run);
    primary.BackColor=green;primary.ForeColor=Color.White;primary.Font=new Font(Font,FontStyle.Bold);primary.FlatAppearance.BorderSize=0;
-   alternate=B(26,451,240,34,"Другой браузер",()=>{edge=!edge;connected=false;Explain();});
+   alternate=B(26,451,240,34,"Другой браузер",()=>{edge=!edge;connected=false;checks=0;status.Text="";Explain();});
    open=B(350,451,228,34,ready?"Закрыть":"Отмена",()=>{DialogResult=ready?DialogResult.OK:DialogResult.Cancel;});
    profiles.SelectedIndexChanged+=(a,b)=>{connected=false;Explain();};
    poll.Tick+=async(a,b)=>await Check();
@@ -97,10 +98,10 @@ namespace SheetBridge {
     hint.Text="Для подключения достаточно одной копии расширения. После установки перезапустите Excel, если он уже был открыт.";
    }
    if(!File.Exists(Path.Combine(folder,"manifest.json")))throw new IOException("Не найдена папка расширения. Повторите установку.");
-   status.ForeColor=green;status.Text="Ожидаю ответа расширения…";
+   checks=0;status.ForeColor=green;status.Text="Ожидаю ответа расширения…";
    bool copied=true;
    try{Clipboard.SetText(folder);}catch{copied=false;Error("Буфер обмена занят. Выберите папку %LOCALAPPDATA%\\SheetBridge\\Browser.");}
-   steps.Text=(copied?"Путь скопирован. ":"")+(edge?"В edge://extensions включите «Режим разработчика» → «Загрузить распакованное расширение» → Ctrl+V → «Выбор папки». Для обновления нажмите ↻ на карточке SheetBridge.":"Загрузите папку Browser по инструкции. Проверка связи начнётся автоматически.");
+   steps.Text=(copied?"Путь скопирован. ":"")+(edge?"В edge://extensions включите «Режим разработчика» → «Загрузить распакованное расширение» → Ctrl+V → «Выбор папки». Для обновления нажмите ↻ на карточке SheetBridge.":"Если расширение уже установлено из магазина, перезапустите браузер. Иначе подключите папку Browser по инструкции.");
    primary.Text=edge?"Снова открыть Edge и скопировать путь":"Снова открыть инструкцию";
    poll.Start();
    if(!edge){Process.Start(Path.Combine(Wire.Home,"Guide.html"));return;}
@@ -120,7 +121,12 @@ namespace SheetBridge {
    bool target=edge;
    try{
     string result=await Task.Run(()=>Wire.ProbeBrowser(target));
-    if(IsDisposed||target!=edge||result=="")return;
+    if(IsDisposed||target!=edge)return;
+    if(result==""){
+     if(++checks>=4)Error("Нет ответа. Откройте Google Таблицу, проверьте расширение в нужном профиле и перезапустите браузер. Проверка продолжается.");
+     return;
+    }
+    checks=0;
     if(result=="other"||result=="old"){status.Text="Вижу другой браузер или прежнюю версию. Проверьте карточку SheetBridge в выбранном браузере и нажмите ↻.";return;}
     if(result!="4.7.0"){status.Text="Расширение "+result+" подключено. Для обновления нажмите ↻ на его карточке.";return;}
     connected=true;

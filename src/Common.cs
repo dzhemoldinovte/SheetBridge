@@ -103,17 +103,21 @@ namespace SheetBridge {
   }
   internal static Reply Stage(Tab t,string op,string gid,string marker,string title){return Ask(t.pid,op,t,gid,marker,title);}
   internal static Reply Paste(Tab t, string marker,string title){if(t.Manual)return new Reply{error=SheetWindows.Focus(t)?"window":"windowLost"};return Ask(t.pid,"paste",t,"",marker,title);}
+  internal static bool MatchesBrowser(bool edge,string browser){
+   return browser==(edge?"edge":"other");
+  }
   internal static string ProbeBrowser(bool edge){
-   bool other=false;
+   bool other=false;string fallback="";
    foreach(var proc in Process.GetProcessesByName("SheetBridgeHost")){
     using(proc){
      var reply=Ask(proc.Id,"list",new Tab(),"");
      if(reply.tabs==null)continue;
-     if(!edge||reply.browser=="edge")return reply.version??"old";
-     other=true;
+     if(!MatchesBrowser(edge,reply.browser)){other=true;continue;}
+     if(reply.version=="4.7.0")return reply.version;
+     fallback=reply.version??"old";
     }
    }
-   return other?"other":"";
+   return fallback!=""?fallback:other?"other":"";
   }
   internal static volatile string Status="Поиск таблиц…";
   internal static Tab[] Tabs(string receiver="",string destination=""){

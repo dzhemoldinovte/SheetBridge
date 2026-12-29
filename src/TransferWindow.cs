@@ -41,7 +41,7 @@ namespace SheetBridge {
    return e.Message;
   }
   internal TransferWindow(object app,string initial){
-   host=app;Text="SheetBridge 4.7   •   Excel → Google Таблицы";
+   host=app;Text="SheetBridge 4.7.1   •   Excel → Google Таблицы";
    AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
    BackColor=Color.White;ForeColor=ink;Font=new Font("Segoe UI",10);ClientSize=new Size(780,548);
    StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
@@ -104,7 +104,7 @@ namespace SheetBridge {
   }
   void Diagnose(){
    var lines=new System.Text.StringBuilder();
-   lines.AppendLine("SheetBridge 4.7    •    Windows "+(Environment.Is64BitOperatingSystem?"64":"32")+" бит");
+   lines.AppendLine("SheetBridge 4.7.1    •    Windows "+(Environment.Is64BitOperatingSystem?"64":"32")+" бит");
    foreach(var view in new[]{Microsoft.Win32.RegistryView.Registry32,Microsoft.Win32.RegistryView.Registry64}){
     if(view==Microsoft.Win32.RegistryView.Registry64&&!Environment.Is64BitOperatingSystem)continue;
     using(var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser,view)){
